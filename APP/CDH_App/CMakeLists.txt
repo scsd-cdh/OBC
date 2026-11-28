@@ -17,6 +17,7 @@ target_sources(app
         src/include/threads.h
 
         PRIVATE
+        src/cdh_bms_example.c
         src/cdh_pds_example.c
         src/lfp_i2c_single.c
         src/main.c

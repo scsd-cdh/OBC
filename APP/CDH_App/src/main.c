@@ -1,6 +1,7 @@
 #include "include/main.h"
 #include "include/pins.h"
 #include "include/cdh_pds_example.h"
+#include "include/cdh_bms_example.h"
 #include "zephyr/kernel.h"
   
 #include <zephyr/kernel.h>
@@ -22,6 +23,8 @@ int main(void)
         // get_pds_system_status();
         // get_pds_health_check();
         get_pds_converter();
+        // get_bms_temperature_status();
+        // get_bms_power_status();
         k_msleep(500);
     }
 }
