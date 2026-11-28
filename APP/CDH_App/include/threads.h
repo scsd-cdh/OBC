@@ -1,6 +1,9 @@
 #pragma once
 
 #include <asn1/bms.h>
+
+#include <cdh_bms.h>
+#include <cdh_pds.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -25,6 +28,18 @@
 #define MV_TO_ADC(mv)  ((uint32_t)(((uint32_t)(mv)  * BMS_SENSE_GAIN_NUM * 4096U) / (BMS_SENSE_GAIN_DEN * BMS_VREF_MV)))
 #define ADC_TO_MV(adc) ((uint32_t)(((uint32_t)(adc) * BMS_VREF_MV * BMS_SENSE_GAIN_DEN) / (4096U * BMS_SENSE_GAIN_NUM)))
 
+enum cdh_mode {
+    CDH_MODE_BOOT,
+    CDH_MODE_SAFE,
+    CDH_MODE_DETUMBLING,
+    CDH_MODE_STANDBY,
+    CDH_MODE_COMMS,
+    CDH_MODE_BEACONING,
+    CDH_MODE_IMAGING,
+    CDH_MODE_INFERENCE,
+    CDH_MODE_LAB
+};
+
 /**
  *  telemetry message stored in the shared queue between the telemetry and critical threads.
  */
@@ -34,6 +49,27 @@ struct cdh_telemetry_message {
 };
 
 /**
+ *  critical telemetry used to dictate the mode of operation of the satellite.
+ *  Owned by the critical thread; each request_*() call decodes straight into its member.
+ */
+typedef struct {
+    BMSCriticalTelemetry bms_critical_telemetry;
+    PDSCriticalTelemetry pds_critical_telemetry;
+    //ADCSCriticalTelemetry adcs_critical_telemetry;
+} CriticalTelemetryResponse;
+
+/**
+ *
+ *
+ */
+typedef struct {
+    bool battery_response_ok;
+    bool temperature_response_ok;
+    bool converter_response_ok;
+    bool health_response_ok;
+} CriticalTelemetryResponseValidity;
+
+/**
  * Put data in the telemetry queue for the telemetry thread to send over UART.
  *
  * @param data The data to put in the telemetry queue.
@@ -41,15 +77,6 @@ struct cdh_telemetry_message {
  * @returns 0 on success, or a negative error code.
  */
 int cdh_telemetry_enqueue(const uint8_t *data, size_t length);
-
-/**
- * Decide whether to go into safe mode based on the BMS power status.
- *
- * @param status The BMS power status to evaluate.
- */
-void cdh_critical_evaluate_power_status(
-    const BMSPowerStatusResponse *status
-);
 
 /**
  * are we in safe mode?

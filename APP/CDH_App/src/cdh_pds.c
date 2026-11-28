@@ -103,6 +103,8 @@ static inline void pds_converter_monitor_callback(PDSConverterMonitorResponse * 
     pds_converter_monitor_handler(p_payload);
 }
 
+/*-- System status (not critical: decoded into a local) ---------------------*/
+
 static inline void request_pds_mock_system_status(void)
 {
     PDSSystemStatusResponse system_status = {
@@ -149,7 +151,6 @@ void request_pds_system_status(void) {
         .p_body = lfp_recv_buf
     };
 
-
     const int ret = i2c_write_dt(&dev_pds, lfp_send_buf, size);
     if (ret != 0) {
         LOG_WRN("Failed to send system status request: %d", ret);
@@ -166,12 +167,16 @@ void request_pds_system_status(void) {
         goto unlock;
     }
 
+    PDSSystemStatusResponse system_status;
     if (!ASN1_LFP_HANDLE_MSG(data, pdsSystemId, PDSSystemStatusResponse,
-                             pds_systemstatus_callback)) {
+                             system_status, pds_systemstatus_callback)) {
         LOG_WRN("Discarding unexpected PDS reply: target=%u endpoint=0x%02x direction=%u",
                 data.p_header->target, data.p_header->endpoint,
                 data.p_header->direction);
         goto unlock;
+    }
+    if (!data.decoded) {
+        goto unlock; // on_error already logged the reason
     }
 
     uint8_t encode_buf[ASN1_LFP_SEND_BUF_SIZE(PDSSystemStatusResponse)];
@@ -194,17 +199,19 @@ unlock:
     k_mutex_unlock(&pds_lock);
 }
 
-static inline void request_pds_mock_health_check(void)
+/*-- Health check (critical) ------------------------------------------------*/
+
+static inline void request_pds_mock_health_check(PDSCriticalTelemetry *p_pds_critical_telemetry)
 {
-    PDSHealthCheckResponse health_check = {
+    p_pds_critical_telemetry->healthCheck = (PDSHealthCheckResponse){
         .hash = {
             .arr = {0xDE, 0xAD, 0xBE, 0xEF, 0xDE, 0xAD, 0xBE, 0xEF,
                     0xDE, 0xAD, 0xBE, 0xEF, 0xDE, 0xAD, 0xBE, 0xEF}
         }
     };
-    pds_healthcheck_callback(&health_check, NULL);
+    pds_healthcheck_callback(&p_pds_critical_telemetry->healthCheck, NULL);
     uint8_t encode_buf[ASN1_LFP_SEND_BUF_SIZE(PDSHealthCheckResponse)];
-    const uint32_t size = ASN1_LFP_SERIALIZE(cdhSystemId, pdsSystemId, PDSHealthCheckResponse, encode_buf, sizeof(encode_buf), health_check);
+    const uint32_t size = ASN1_LFP_SERIALIZE(cdhSystemId, pdsSystemId, PDSHealthCheckResponse, encode_buf, sizeof(encode_buf), p_pds_critical_telemetry->healthCheck);
     if (!size)
     {
         LOG_WRN("Failed to serialize mock PDS health check");
@@ -217,14 +224,16 @@ static inline void request_pds_mock_health_check(void)
     }
 }
 
-void request_pds_health_check(void) {
+bool request_pds_health_check(PDSCriticalTelemetry *p_pds_critical_telemetry) {
 #ifdef MOCK_PDS
-    request_pds_mock_health_check();
-    return;
+    request_pds_mock_health_check(p_pds_critical_telemetry);
+    return true;
 #endif
 
+    bool fresh = false;
+
     if (k_mutex_lock(&pds_lock, K_FOREVER) != 0) {
-        return;
+        return false;
     }
     const uint32_t size = ASN1_LFP_SERIALIZE(cdhSystemId, pdsSystemId,
                                              PDSHealthCheckRequest, lfp_send_buf,
@@ -259,12 +268,16 @@ void request_pds_health_check(void) {
     }
 
     if (!ASN1_LFP_HANDLE_MSG(data, pdsSystemId, PDSHealthCheckResponse,
-                             pds_healthcheck_callback)) {
+                             p_pds_critical_telemetry->healthCheck, pds_healthcheck_callback)) {
         LOG_WRN("Discarding unexpected PDS reply: target=%u endpoint=0x%02x direction=%u",
                 data.p_header->target, data.p_header->endpoint,
                 data.p_header->direction);
         goto unlock;
     }
+    if (!data.decoded) {
+        goto unlock; // on_error already logged the reason
+    }
+    fresh = true;
 
     uint8_t encode_buf[ASN1_LFP_SEND_BUF_SIZE(PDSHealthCheckResponse)];
     int fwd_ret = cdh_comms_fwd_lfp_msg(
@@ -284,20 +297,23 @@ void request_pds_health_check(void) {
 
 unlock:
     k_mutex_unlock(&pds_lock);
+    return fresh;
 }
 
-static inline void request_pds_mock_converter_monitor(void)
+/*-- Converter monitor (critical) -------------------------------------------*/
+
+static inline void request_pds_mock_converter_monitor(PDSCriticalTelemetry *p_pds_critical_telemetry)
 {
-    PDSConverterMonitorResponse converter_monitor = {
+    p_pds_critical_telemetry->converterMonitor = (PDSConverterMonitorResponse){
         .int5vVs = MV_TO_ADC(5000U),
         .reg5vVs = MV_TO_ADC(5000U),
         .converterA5vVs = MV_TO_ADC(5000U),
         .converterB5vVs = MV_TO_ADC(5000U),
         .temperatureSense = MV_TO_ADC(2500U)
     };
-    pds_converter_monitor_callback(&converter_monitor, NULL);
+    pds_converter_monitor_callback(&p_pds_critical_telemetry->converterMonitor, NULL);
     uint8_t encode_buf[ASN1_LFP_SEND_BUF_SIZE(PDSConverterMonitorResponse)];
-    const uint32_t size = ASN1_LFP_SERIALIZE(cdhSystemId, pdsSystemId, PDSConverterMonitorResponse, encode_buf, sizeof(encode_buf), converter_monitor);
+    const uint32_t size = ASN1_LFP_SERIALIZE(cdhSystemId, pdsSystemId, PDSConverterMonitorResponse, encode_buf, sizeof(encode_buf), p_pds_critical_telemetry->converterMonitor);
     if (!size)
     {
         LOG_WRN("Failed to serialize mock PDS converter monitor");
@@ -310,14 +326,16 @@ static inline void request_pds_mock_converter_monitor(void)
     }
 }
 
-void request_pds_converter_monitor(void) {
+bool request_pds_converter_monitor(PDSCriticalTelemetry *p_pds_critical_telemetry) {
 #ifdef MOCK_PDS
-    request_pds_mock_converter_monitor();
-    return;
+    request_pds_mock_converter_monitor(p_pds_critical_telemetry);
+    return true;
 #endif
 
+    bool fresh = false;
+
     if (k_mutex_lock(&pds_lock, K_FOREVER) != 0) {
-        return;
+        return false;
     }
     const uint32_t size = ASN1_LFP_SERIALIZE(cdhSystemId, pdsSystemId,
                                              PDSConverterMonitorRequest, lfp_send_buf,
@@ -352,12 +370,16 @@ void request_pds_converter_monitor(void) {
     }
 
     if (!ASN1_LFP_HANDLE_MSG(data, pdsSystemId, PDSConverterMonitorResponse,
-                             pds_converter_monitor_callback)) {
+                             p_pds_critical_telemetry->converterMonitor, pds_converter_monitor_callback)) {
         LOG_WRN("Discarding unexpected PDS reply: target=%u endpoint=0x%02x direction=%u",
                 data.p_header->target, data.p_header->endpoint,
                 data.p_header->direction);
         goto unlock;
     }
+    if (!data.decoded) {
+        goto unlock; // on_error already logged the reason
+    }
+    fresh = true;
 
     uint8_t encode_buf[ASN1_LFP_SEND_BUF_SIZE(PDSConverterMonitorResponse)];
     int fwd_ret = cdh_comms_fwd_lfp_msg(
@@ -377,4 +399,5 @@ void request_pds_converter_monitor(void) {
 
 unlock:
     k_mutex_unlock(&pds_lock);
+    return fresh;
 }

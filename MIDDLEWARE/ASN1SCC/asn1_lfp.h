@@ -2,6 +2,7 @@
 #include <lfp.h>
 #include <lfp/body.h>
 #include <lfp/header.h>
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -95,6 +96,9 @@ struct asn1_lfp_decode_data_t{
     const uint8_t * p_body;
     /// Length of p_body
     uint16_t body_length;
+    /// Set by ASN1_LFP_HANDLE_MSG: true only if the body matched TYPE *and* decoded successfully.
+    /// Check this after a matching ASN1_LFP_HANDLE_MSG before trusting the PAYLOAD.
+    bool decoded;
     /// Pointer to user context
     void * p_ctx;
     /// Error handler callback, see :asn1_lfp_error_handler_t
@@ -109,28 +113,31 @@ typedef struct asn1_lfp_decode_data_t asn1_lfp_decode_data_t;
  * Macro to setup a handler for an ASN1_LFP message.
  *
  * Should be used in a chain of elses, ex: ASN1_LFP_HANDLE_MSG(...) else ASN1_LFP_HANDLE_MSG(...) else unknown_msg()
- * @param DATA Pointer to the struct containing the decode data
+ * @param DATA The asn1_lfp_decode_data_t variable (not a pointer) containing the decode data
  * @param TARGET_SYSTEMID System ID to handle messages for
  * @param TYPE Type of the message to handle. Pass directly, do not quote
- * @param HANDLER
+ * @param PAYLOAD lvalue of type TYPE that the message is decoded into (ex: p_telemetry->batteryStatus, or a local).
+ *                It is passed by address to HANDLER, so it stays valid after the macro returns and the caller can keep it.
+ * @param HANDLER callback with signature void(TYPE *, asn1_lfp_decode_data_t *), called only on a successful decode
+ * @return true if the header matched TYPE (even if decoding then failed, see DATA.decoded), false otherwise
  */
-#define ASN1_LFP_HANDLE_MSG(DATA, TARGET_SYSTEMID, TYPE, HANDLER)                                                      \
+#define ASN1_LFP_HANDLE_MSG(DATA, TARGET_SYSTEMID, TYPE, PAYLOAD, HANDLER)                                             \
     ({                                                                                                                 \
-        bool condition = lfp_composite_id(DATA.p_header) == ((TARGET_SYSTEMID << 8) | (lfpId ## TYPE));                \
-        if (condition) {                                                                                               \
-            BitStream decoder;                                                                                         \
-            BitStream_AttachBuffer(&decoder, (void *)DATA.p_body, DATA.body_length);                                   \
-            int errCode;                                                                                               \
-            TYPE payload;                                                                                              \
+        (DATA).decoded = false;                                                                                        \
+        bool asn1_lfp__condition =                                                                                     \
+            lfp_composite_id((DATA).p_header) == ((((TARGET_SYSTEMID)) << 8) | (lfpId ## TYPE));                       \
+        if (asn1_lfp__condition) {                                                                                     \
+            BitStream asn1_lfp__decoder;                                                                               \
+            BitStream_AttachBuffer(&asn1_lfp__decoder, (void *)(DATA).p_body, (DATA).body_length);                     \
+            int asn1_lfp__err_code = 0;                                                                                \
                                                                                                                        \
             /*Attempt to decode*/                                                                                      \
-            if ((TYPE ## _Decode)(&payload, &decoder, &errCode)) {                                                     \
-                (HANDLER)(&payload, &DATA);                                                                            \
-            } else if (DATA.p_on_error_cb != NULL) {                                                                   \
-                DATA.p_on_error_cb(errCode, &DATA);                                                                    \
+            if ((TYPE ## _Decode)(&(PAYLOAD), &asn1_lfp__decoder, &asn1_lfp__err_code)) {                              \
+                (DATA).decoded = true;                                                                                 \
+                (HANDLER)(&(PAYLOAD), &(DATA));                                                                        \
+            } else if ((DATA).p_on_error_cb != NULL) {                                                                 \
+                (DATA).p_on_error_cb(asn1_lfp__err_code, &(DATA));                                                     \
             }                                                                                                          \
-                                                                                                                       \
         }                                                                                                              \
-        condition;                                                                                                     \
+        asn1_lfp__condition;                                                                                           \
     })
-

@@ -16,15 +16,7 @@ K_SEM_DEFINE(command_start_sem, 0, 1);
 #define COMMAND_BODY_BUFFER_SIZE 256
 #define COMMAND_RX_BACKOFF_MS    10
 
-#define BMS_SAFE_ENTRY_ADC MV_TO_ADC(3376U) // 30% battery voltage from the curve.
-#define BMS_SAFE_EXIT_ADC  MV_TO_ADC(3400U) // 40% battery voltage from the curve.
-
-enum cdh_mode {
-    CDH_MODE_STANDBY,
-    CDH_MODE_SAFE,
-};
-
-static enum cdh_mode cdh_mode = CDH_MODE_STANDBY;
+static enum cdh_mode cdh_mode = CDH_MODE_BOOT;
 
 static void cdh_set_mode(enum cdh_mode next_mode)
 {
@@ -38,43 +30,6 @@ static void cdh_set_mode(enum cdh_mode next_mode)
     cdh_mode = next_mode;
 
     /* TODO: Communicate mode changes to subsystems */
-}
-
-static inline double bms_adc_to_float(const uint16_t val) {
-    return ((double)val * 3.3) / (1 << 12);
-}
-
-void cdh_critical_evaluate_power_status(
-    const BMSPowerStatusResponse *status
-)
-{
-    // FIXME: we know for sure uv/oc trigger safe mode, not sure what to do about ov
-    // Active high,
-    const bool protection_fault =
-        status->batteryPack1.overcurrent || status->batteryPack2.overcurrent ||
-        status->batteryPack1.cellA.undervoltage ||
-        status->batteryPack1.cellB.undervoltage ||
-        status->batteryPack2.cellA.undervoltage ||
-        status->batteryPack2.cellB.undervoltage;
-
-    const bool low_battery =
-        status->batteryPack1.voltage < BMS_SAFE_ENTRY_ADC ||
-        status->batteryPack2.voltage < BMS_SAFE_ENTRY_ADC;
-    const bool recovered =
-        status->batteryPack1.voltage > BMS_SAFE_EXIT_ADC &&
-        status->batteryPack2.voltage > BMS_SAFE_EXIT_ADC;
-
-    LOG_DBG("Pack1: raw=%u (%u mV) | Pack2: raw=%u (%u mV) | entry=%u (%u mV) exit=%u (%u mV) | low=%d recovered=%d",
-          status->batteryPack1.voltage, ADC_TO_MV(status->batteryPack1.voltage),
-          status->batteryPack2.voltage, ADC_TO_MV(status->batteryPack2.voltage),
-          BMS_SAFE_ENTRY_ADC, ADC_TO_MV(BMS_SAFE_ENTRY_ADC),
-          BMS_SAFE_EXIT_ADC,  ADC_TO_MV(BMS_SAFE_EXIT_ADC),
-          low_battery, recovered);
-    if (cdh_mode == CDH_MODE_STANDBY && (protection_fault || low_battery)) {
-        cdh_set_mode(CDH_MODE_SAFE);
-    } else if (cdh_mode == CDH_MODE_SAFE && !protection_fault && recovered) {
-        cdh_set_mode(CDH_MODE_STANDBY);
-    }
 }
 
 bool cdh_critical_is_safe(void)
@@ -162,30 +117,168 @@ static void command_on_error(lfp_code_t reason, void *user_data)
     }
 }
 
-
-static void critical_thread(const void *p_arg)
+/**
+ * Apply the BMS power status to the CDH mode. Only call with a freshly decoded response.
+ */
+static inline void cdh_critical_evaluate_bms_power(const BMSPowerStatusResponse *p_status)
 {
-    ARG_UNUSED(p_arg);
+    const bool enter_safe_mode = bms_power_status_requires_safe_mode(p_status, cdh_critical_is_safe());
+    cdh_set_mode(enter_safe_mode ? CDH_MODE_SAFE : CDH_MODE_STANDBY);
+}
+
+static inline void cdh_critical_safe_mode_check(CriticalTelemetryResponse *p_critical_telemetry,
+                                                CriticalTelemetryResponseValidity *p_critical_telemetry_response_validity)
+{
+    CriticalTelemetryResponse* p_response = p_critical_telemetry;
+    CriticalTelemetryResponseValidity* p_validity = p_critical_telemetry_response_validity;
+
+    p_validity->battery_response_ok = request_bms_power_status(&p_response->bms_critical_telemetry);
+    if (p_validity->battery_response_ok) {
+        //Battery level takes highest importance when determining mode switching
+        cdh_critical_evaluate_bms_power(&p_response->bms_critical_telemetry.batteryStatus);
+    } else {
+        LOG_WRN("No valid BMS power status this cycle; keeping current mode");
+    }
+    /* TODO: ConOps references System Faults as a condition to enter Safe Mode
+     * Check what that means and see if we need to react immediately or do it seperately
+     */
+
+}
+
+static inline void request_all_critical_telemetry(CriticalTelemetryResponse* p_critical_telemetry,
+                                                  CriticalTelemetryResponseValidity* p_critical_telemetry_response_validity)
+{
+    CriticalTelemetryResponse* p_response = p_critical_telemetry;
+    CriticalTelemetryResponseValidity* p_validity = p_critical_telemetry_response_validity;
+
+    p_validity->temperature_response_ok = request_bms_temperature_status(&p_response->bms_critical_telemetry);
+    p_validity->converter_response_ok = request_pds_converter_monitor(&p_response->pds_critical_telemetry);
+    p_validity->health_response_ok = request_pds_health_check(&p_response->pds_critical_telemetry);
+    LOG_DBG("Fresh critical telemetry: bms_temperature=%d pds_converter=%d pds_health=%d",
+            p_validity->temperature_response_ok,
+            p_validity->temperature_response_ok,
+            p_validity->converter_response_ok,
+            p_validity->health_response_ok);
+
+    /* TODO: evaluate temperatureStatus / converterMonitor / healthCheck here, each only when its
+     * *_ok flag is true. No thresholds are defined for them yet. */
+
+}
+
+static inline void interpret_critical_telemetry(CriticalTelemetryResponse* p_critical_telemetry,
+                                                CriticalTelemetryResponseValidity* p_critical_telemetry_response_validity)
+{
+    //TODO
+    //Safe Mode shall be handled directly from critical_thread
+    switch (cdh_mode)
+    {
+        case CDH_MODE_DETUMBLING:
+            break;
+            case CDH_MODE_STANDBY:
+            break;
+        case CDH_MODE_COMMS:
+            break;
+        case CDH_MODE_BEACONING:
+            break;
+        case CDH_MODE_IMAGING:
+            break;
+        case CDH_MODE_INFERENCE:
+            break;
+        case CDH_MODE_LAB:
+            break;
+    }
+}
+
+/*
+ * CDH Command (Highest Priority)
+ * Reacts to commands delivered from the Comms board when uplinking information from ground station
+ * Note: CDH Command is awoken by an external UART interrupt from COMMS
+ */
+static void command_thread(void *p1, void *p2, void *p3)
+{
+    ARG_UNUSED(p1);
+    ARG_UNUSED(p2);
+    ARG_UNUSED(p3);
+
+    static uint8_t body_buffer[COMMAND_BODY_BUFFER_SIZE];
+    static lfp_stream_ctx_t stream;
+
+    lfp_stream_init(
+        &stream,
+        body_buffer,
+        sizeof(body_buffer),
+        command_on_header,
+        command_on_message,
+        command_on_error,
+        NULL
+    );
+
+    // Only start listening on uart once main has allowed us to.
+    k_sem_take(&command_start_sem, K_FOREVER);
+    LOG_INF("Command thread started, listening for commands on UART2");
+
+    while (1) {
+        uint8_t byte;
+        /*
+         * Timeout of K_FOREVER makes it so that command task blocks on reading until
+         * a UART IRQ is raised and fills the buffer
+         */
+        const int ret = uart_transport_read(&byte, sizeof(byte), K_FOREVER);
+
+        if (ret <= 0) {
+            if (ret < 0) {
+                LOG_WRN("Failed to read from UART2: %d", ret);
+            }
+            /* Highest priority thread: never spin, or the critical and
+             * telemetry threads starve. */
+            k_msleep(COMMAND_RX_BACKOFF_MS);
+            continue;
+        }
+
+        lfp_stream_update(&stream, byte);
+    }
+}
+
+/*
+ * Critical Loop (High Priority)
+ * Sequentially poll each peripheral boards for critical telemetry that dictate the satellite’s mode of operation
+ * Mode of Operation is updated within the critial loop
+ */
+static void critical_thread(void *p1, void *p2, void *p3)
+{
+    ARG_UNUSED(p1);
+    ARG_UNUSED(p2);
+    ARG_UNUSED(p3);
 
     while (1) {
         LOG_DBG("Critical thread waking up, requesting BMS power status");
-        request_bms_power_status();
+        CriticalTelemetryResponse critical_telemetry = {0};
+        CriticalTelemetryResponseValidity critical_telemetry_response_validity= {FALSE};
+
+        cdh_critical_safe_mode_check(&critical_telemetry, &critical_telemetry_response_validity);
         if (cdh_critical_is_safe()) {
             LOG_DBG("CDH is in SAFE mode; skipping non-BMS critical telemetry");
             k_sleep(K_MSEC(CRITICAL_PERIOD_MS));
             continue;
         }
-        request_bms_temperature_status();
-        request_pds_converter_monitor();
-        request_pds_health_check();
+
+        request_all_critical_telemetry(&critical_telemetry, &critical_telemetry_response_validity);
+        interpret_critical_telemetry(&critical_telemetry, &critical_telemetry_response_validity);
+
         LOG_DBG("Critical thread sleeping for %d seconds", CRITICAL_PERIOD_MS / 1000);
         k_sleep(K_MSEC(CRITICAL_PERIOD_MS));
     }
 }
 
-static void telemetry_thread(const void *p_arg)
+/*
+ * Telemetry Loop (Normal Priority)
+ * Sequentially poll each peripheral boards for non-critical telemetry used to monitor the health of the satellite
+ */
+static void telemetry_thread(void *p1, void *p2, void *p3)
 {
-    ARG_UNUSED(p_arg);
+    ARG_UNUSED(p1);
+    ARG_UNUSED(p2);
+    ARG_UNUSED(p3);
 
     while (1) {
         // Pretty sure we don't log in safe mode
@@ -206,55 +299,15 @@ static void telemetry_thread(const void *p_arg)
     }
 }
 
-static void command_thread(void *p1, void *p2, void *p3)
+void cdh_command_start(void)
 {
-    ARG_UNUSED(p1);
-    ARG_UNUSED(p2);
-    ARG_UNUSED(p3);
-
-    static uint8_t body_buffer[COMMAND_BODY_BUFFER_SIZE];
-    static lfp_stream_ctx_t stream;
-
-    lfp_stream_init(
-        &stream,
-        body_buffer,
-        sizeof(body_buffer),
-        command_on_header,
-        command_on_message,
-        command_on_error,
-        NULL
-    );
-
-    // Only start listening on uart once main has allowed us to. 
-    k_sem_take(&command_start_sem, K_FOREVER);
-    LOG_INF("Command thread started, listening for commands on UART2");
-
-    while (1) {
-        uint8_t byte;
-        const int ret = uart_transport_read(&byte, sizeof(byte), K_FOREVER);
-
-        if (ret <= 0) {
-            if (ret < 0) {
-                LOG_WRN("Failed to read from UART2: %d", ret);
-            }
-            /* Highest priority thread: never spin, or the critical and
-             * telemetry threads starve. */
-            k_msleep(COMMAND_RX_BACKOFF_MS);
-            continue;
-        }
-
-        lfp_stream_update(&stream, byte);
-    }
+    cdh_mode = CDH_MODE_SAFE;
+    k_sem_give(&command_start_sem);
 }
-
 
 K_THREAD_DEFINE(p_command_thread, THREAD_STACK_SIZE, command_thread,
         NULL, NULL, NULL, THREAD_PRIORITY_COMMAND, 0, 0);
 
-void cdh_command_start(void)
-{
-    k_sem_give(&command_start_sem);
-}
 
 K_THREAD_DEFINE(p_critical_thread, THREAD_STACK_SIZE, critical_thread, NULL, NULL, NULL,
         THREAD_PRIORITY_CRITICAL, 0, 0);

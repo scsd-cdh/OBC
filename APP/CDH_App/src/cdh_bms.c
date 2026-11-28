@@ -18,6 +18,9 @@
 #include "threads.h"
 
 #define I2C_TIMEOUT_MS K_MSEC(1000)
+#define BMS_SAFE_ENTRY_ADC MV_TO_ADC(3376U) // 30% battery voltage from the curve.
+#define BMS_SAFE_EXIT_ADC  MV_TO_ADC(3400U) // 40% battery voltage from the curve.
+
 
 LOG_MODULE_REGISTER(cdh_bms);
 
@@ -82,7 +85,6 @@ static inline void bms_systemstatus_handler(const BMSSystemStatusResponse * p_st
 static inline void bms_battery_callback(BMSPowerStatusResponse * p_payload, asn1_lfp_decode_data_t * p_data) {
     ARG_UNUSED(p_data);
 
-    cdh_critical_evaluate_power_status(p_payload);
     bms_battery_handler(&p_payload->batteryPack1, 1);
     bms_battery_handler(&p_payload->batteryPack2, 2);
 }
@@ -110,6 +112,39 @@ static inline void bms_temperature_handler(
     );
 }
 
+
+bool bms_power_status_requires_safe_mode(const BMSPowerStatusResponse *status, const bool currently_safe)
+{
+    // FIXME: we know for sure uv/oc trigger safe mode, not sure what to do about ov
+    // Active high,
+    const bool protection_fault =
+        status->batteryPack1.overcurrent || status->batteryPack2.overcurrent ||
+        status->batteryPack1.cellA.undervoltage ||
+        status->batteryPack1.cellB.undervoltage ||
+        status->batteryPack2.cellA.undervoltage ||
+        status->batteryPack2.cellB.undervoltage;
+
+    const bool low_battery =
+        status->batteryPack1.voltage < BMS_SAFE_ENTRY_ADC ||
+        status->batteryPack2.voltage < BMS_SAFE_ENTRY_ADC;
+    const bool recovered =
+        status->batteryPack1.voltage > BMS_SAFE_EXIT_ADC &&
+        status->batteryPack2.voltage > BMS_SAFE_EXIT_ADC;
+
+    LOG_DBG("Pack1: raw=%u (%u mV) | Pack2: raw=%u (%u mV) | entry=%u (%u mV) exit=%u (%u mV) | low=%d recovered=%d fault=%d",
+          status->batteryPack1.voltage, ADC_TO_MV(status->batteryPack1.voltage),
+          status->batteryPack2.voltage, ADC_TO_MV(status->batteryPack2.voltage),
+          BMS_SAFE_ENTRY_ADC, ADC_TO_MV(BMS_SAFE_ENTRY_ADC),
+          BMS_SAFE_EXIT_ADC,  ADC_TO_MV(BMS_SAFE_EXIT_ADC),
+          low_battery, recovered, protection_fault);
+
+    if (currently_safe) {
+        // Hysteresis: stay safe until the battery has recovered and no protection is tripped.
+        return !(recovered && !protection_fault);
+    }
+    return protection_fault || low_battery;
+}
+
 static inline void bms_temperature_callback(
     BMSTemperatureStatusResponse *p_payload,
     asn1_lfp_decode_data_t *p_data
@@ -118,6 +153,8 @@ static inline void bms_temperature_callback(
 
     bms_temperature_handler(p_payload);
 }
+
+/*-- System status (not critical: decoded into a local) ---------------------*/
 
 static inline void request_mock_bms_system_status(void)
 {
@@ -136,7 +173,7 @@ static inline void request_mock_bms_system_status(void)
     const int ret = cdh_telemetry_enqueue(encode_buf, size);
     if (ret != 0)
     {
-        LOG_WRN("Failed to qenqueue mock BMS system status telemetry: %d", ret);
+        LOG_WRN("Failed to enqueue mock BMS system status telemetry: %d", ret);
     }
 }
 
@@ -176,14 +213,17 @@ void request_bms_system_status(void)
         goto unlock;
     }
 
+    BMSSystemStatusResponse system_status;
     if (!ASN1_LFP_HANDLE_MSG(data, bmsSystemId, BMSSystemStatusResponse,
-                             bms_systemstatus_callback)) {
+                             system_status, bms_systemstatus_callback)) {
         LOG_WRN("Discarding unexpected BMS reply: target=%u endpoint=0x%02x direction=%u",
                 data.p_header->target, data.p_header->endpoint,
                 data.p_header->direction);
         goto unlock;
     }
-
+    if (!data.decoded) {
+        goto unlock; // on_error already logged the reason
+    }
 
     uint8_t encode_buf[ASN1_LFP_SEND_BUF_SIZE(BMSSystemStatusResponse)];
     int fwd_ret = cdh_comms_fwd_lfp_msg(
@@ -206,16 +246,18 @@ unlock:
     k_mutex_unlock(&bms_lock);
 }
 
-static inline void request_mock_bms_temperature_status(void)
+/*-- Temperature status (critical) ------------------------------------------*/
+
+static inline void request_mock_bms_temperature_status(BMSCriticalTelemetry *p_bms_critical_telemetry)
 {
-    BMSTemperatureStatusResponse temp_status = {
+    p_bms_critical_telemetry->temperatureStatus = (BMSTemperatureStatusResponse){
         .thermistors = {
             .arr = { 25, 26, 27, 28, 29, 30, 31, 32 }
         }
     };
-    bms_temperature_callback(&temp_status, NULL);
+    bms_temperature_callback(&p_bms_critical_telemetry->temperatureStatus, NULL);
     uint8_t encode_buf[ASN1_LFP_SEND_BUF_SIZE(BMSTemperatureStatusResponse)];
-    const uint32_t size = ASN1_LFP_SERIALIZE(cdhSystemId, bmsSystemId, BMSTemperatureStatusResponse, encode_buf, sizeof(encode_buf), temp_status);
+    const uint32_t size = ASN1_LFP_SERIALIZE(cdhSystemId, bmsSystemId, BMSTemperatureStatusResponse, encode_buf, sizeof(encode_buf), p_bms_critical_telemetry->temperatureStatus);
     if (!size)
     {
         LOG_WRN("Failed to serialize mock BMS temperature status");
@@ -228,15 +270,17 @@ static inline void request_mock_bms_temperature_status(void)
     }
 }
 
-void request_bms_temperature_status(void)
+bool request_bms_temperature_status(BMSCriticalTelemetry *p_bms_critical_telemetry)
 {
 #ifdef MOCK_BMS
-    request_mock_bms_temperature_status();
-    return;
+    request_mock_bms_temperature_status(p_bms_critical_telemetry);
+    return true;
 #endif
 
+    bool fresh = false;
+
     if (k_mutex_lock(&bms_lock, K_FOREVER) != 0) {
-        return;
+        return false;
     }
 
     const uint32_t size = ASN1_LFP_SERIALIZE(
@@ -271,13 +315,17 @@ void request_bms_temperature_status(void)
     }
 
     if (!ASN1_LFP_HANDLE_MSG(data, bmsSystemId,
-                             BMSTemperatureStatusResponse,
+                             BMSTemperatureStatusResponse, p_bms_critical_telemetry->temperatureStatus,
                              bms_temperature_callback)) {
         LOG_WRN("Discarding unexpected BMS reply: target=%u endpoint=0x%02x direction=%u",
                 data.p_header->target, data.p_header->endpoint,
                 data.p_header->direction);
         goto unlock;
     }
+    if (!data.decoded) {
+        goto unlock; // on_error already logged the reason
+    }
+    fresh = true;
 
     uint8_t encode_buf[ASN1_LFP_SEND_BUF_SIZE(BMSTemperatureStatusResponse)];
     const int fwd_ret = cdh_comms_fwd_lfp_msg(
@@ -299,12 +347,15 @@ void request_bms_temperature_status(void)
 
 unlock:
     k_mutex_unlock(&bms_lock);
+    return fresh;
 }
 
+/*-- Power status (critical) ------------------------------------------------*/
+
 // TODO: Configure for if we want safe mode or not. For now values hardcoded for safe thresholds
-static inline void request_mock_bms_power_status(void)
+static inline void request_mock_bms_power_status(BMSCriticalTelemetry *p_bms_critical_telemetry)
 {
-    BMSPowerStatusResponse power_status = {
+    p_bms_critical_telemetry->batteryStatus = (BMSPowerStatusResponse){
         .batteryPack1 = {
             .voltage = MV_TO_ADC(4100U),
             .currentDraw = 0x2000,
@@ -340,9 +391,9 @@ static inline void request_mock_bms_power_status(void)
     };
 
     // a little  redundant
-    bms_battery_callback(&power_status, NULL);
+    bms_battery_callback(&p_bms_critical_telemetry->batteryStatus, NULL);
     uint8_t encode_buf[ASN1_LFP_SEND_BUF_SIZE(BMSPowerStatusResponse)];
-    const uint32_t size = ASN1_LFP_SERIALIZE(cdhSystemId, bmsSystemId, BMSPowerStatusResponse, encode_buf, sizeof(encode_buf), power_status);
+    const uint32_t size = ASN1_LFP_SERIALIZE(cdhSystemId, bmsSystemId, BMSPowerStatusResponse, encode_buf, sizeof(encode_buf), p_bms_critical_telemetry->batteryStatus);
     if (!size)
     {
         LOG_WRN("Failed to serialize mock BMS power status");
@@ -355,14 +406,17 @@ static inline void request_mock_bms_power_status(void)
     }
 }
 
-void request_bms_power_status(void) {
+bool request_bms_power_status(BMSCriticalTelemetry *p_bms_critical_telemetry)
+{
 #ifdef MOCK_BMS
-    request_mock_bms_power_status();
-    return;
+    request_mock_bms_power_status(p_bms_critical_telemetry);
+    return true;
 #endif
 
+    bool fresh = false;
+
     if (k_mutex_lock(&bms_lock, K_FOREVER) != 0) {
-        return;
+        return false;
     }
 
     const uint32_t size = ASN1_LFP_SERIALIZE(cdhSystemId, bmsSystemId, BMSPowerStatusRequest, lfp_send_buf, sizeof(lfp_send_buf), {});
@@ -391,12 +445,16 @@ void request_bms_power_status(void) {
     }
 
     if (!ASN1_LFP_HANDLE_MSG(data, bmsSystemId, BMSPowerStatusResponse,
-                             bms_battery_callback)) {
+                             p_bms_critical_telemetry->batteryStatus, bms_battery_callback)) {
         LOG_WRN("Discarding unexpected BMS reply: target=%u endpoint=0x%02x direction=%u",
                 data.p_header->target, data.p_header->endpoint,
                 data.p_header->direction);
         goto unlock;
     }
+    if (!data.decoded) {
+        goto unlock; // on_error already logged the reason
+    }
+    fresh = true;
 
     // Don't bother formatting / queueing telemetry in safe mode, we won't be using it anyway (?)
     // FIXME: Do we want to queue / log this telemetry in safe mode? It might be useful for debugging, but it also might be a waste of time / resources
@@ -421,4 +479,5 @@ void request_bms_power_status(void) {
 
 unlock:
     k_mutex_unlock(&bms_lock);
+    return fresh;
 }
