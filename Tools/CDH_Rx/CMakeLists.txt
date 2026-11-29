@@ -24,6 +24,7 @@ asn1scc_generate_c(app
         ../../APP/_asn1/bms.asn1
         ../../APP/_asn1/pds.asn1
         ../../APP/_asn1/comms.asn1
+        ../../APP/_asn1/adcs.asn1
         EXTRA_OPTS --slim -sm
 )
 

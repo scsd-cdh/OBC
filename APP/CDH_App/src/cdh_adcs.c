@@ -6,10 +6,13 @@
 #include <zephyr/drivers/i2c.h>
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
+#include "uart/uart_transport.h"
+#include "cdh_adcs.h"
 
 LOG_MODULE_REGISTER(cdh_adcs);
 
 #define I2C_TIMEOUT_MS K_MSEC(1000)
+#define ADCS_RESPONSE_TIMEOUT K_SECONDS(2)
 
 
 static uint8_t lfp_send_buf[MAX_FROM_LIST(
@@ -55,6 +58,103 @@ static uint8_t lfp_recv_buf[MAX_FROM_LIST(
     ASN1_LFP_RECV_BUF_SIZE(ADCSSetTLEResponse),
     ASN1_LFP_RECV_BUF_SIZE(ADCSHousekeepingResponse)
   ))];
+
+#if DT_NODE_HAS_STATUS(DT_ALIAS(transmitter), okay)
+static const struct device *const adcs_uart =
+    DEVICE_DT_GET(DT_ALIAS(transmitter));
+#else
+#error "ADCS UART alias 'transmitter' is not defined"
+#endif
+
+K_MUTEX_DEFINE(adcs_uart_tx_lock);
+K_MUTEX_DEFINE(adcs_request_lock);
+K_SEM_DEFINE(adcs_sun_measurement_response, 0, 1);
+
+void request_adcs_sun_measurement(void)
+{
+  if (k_mutex_lock(&adcs_request_lock, K_FOREVER) != 0) {
+    LOG_WRN("Failed to lock ADCS request transaction");
+    return;
+  }
+
+  while (k_sem_take(&adcs_sun_measurement_response, K_NO_WAIT) == 0) {
+  }
+
+  if (k_mutex_lock(&adcs_uart_tx_lock, K_FOREVER) != 0) {
+    LOG_WRN("Failed to lock ADCS UART transmit buffer");
+    k_mutex_unlock(&adcs_request_lock);
+    return;
+  }
+
+  const ADCSSunMeasurementRequest request = {
+    .placeholder = 0
+  };
+
+  const uint32_t size = ASN1_LFP_SERIALIZE(
+      cdhSystemId,
+      adcsSystemId,
+      ADCSSunMeasurementRequest,
+      lfp_send_buf,
+      sizeof(lfp_send_buf),
+      request);
+
+  if (size == 0) {
+    LOG_WRN("Failed to serialize ADCS sun measurement request: asn1=%d lfp=%d",
+            ASN1_LFP_ERROR_CODE.asn1,
+            ASN1_LFP_ERROR_CODE.lfp);
+    k_mutex_unlock(&adcs_uart_tx_lock);
+    k_mutex_unlock(&adcs_request_lock);
+    return;
+  }
+
+  const int written = uart_transport_write(adcs_uart, lfp_send_buf, size);
+  if (written != (int)size) {
+    LOG_WRN("Failed to send ADCS sun measurement request: wrote=%d expected=%u",
+            written,
+            size);
+  } else {
+    LOG_INF("Sent ADCS sun measurement request: %u bytes", size);
+  }
+
+  k_mutex_unlock(&adcs_uart_tx_lock);
+
+  if (written != (int)size) {
+    k_mutex_unlock(&adcs_request_lock);
+    return;
+  }
+
+  if (k_sem_take(&adcs_sun_measurement_response,
+                 ADCS_RESPONSE_TIMEOUT) != 0) {
+    LOG_WRN("Timed out waiting for ADCS sun measurement response");
+  }
+  k_mutex_unlock(&adcs_request_lock);
+}
+
+static void adcs_uart_test_thread(
+    const void *p1,
+    const void *p2,
+    const void *p3)
+{
+  ARG_UNUSED(p1);
+  ARG_UNUSED(p2);
+  ARG_UNUSED(p3);
+  k_sleep(K_MSEC(2000));
+
+  while (1) {
+    request_adcs_sun_measurement();
+    k_sleep(K_MSEC(3000));
+  }
+}
+
+K_THREAD_DEFINE(adcs_uart_test_thread_id,
+                1024,
+                adcs_uart_test_thread,
+                NULL,
+                NULL,
+                NULL,
+                3,
+                0,
+                0);
 
 
 static void on_error(int error_code, const struct asn1_lfp_decode_data_t *p_data)
@@ -192,7 +292,7 @@ static void adcs_sun_measurement_callback(
     struct asn1_lfp_decode_data_t *p_data)
 {
   ARG_UNUSED(p_data);
-  LOG_DBG(
+  LOG_INF(
       "ADCS Sun Measurement: timestamp=%u.%03u visible=%u "
       "azimuth=%d elevation=%d",
       p_payload->timestamp.seconds,
@@ -200,6 +300,14 @@ static void adcs_sun_measurement_callback(
       p_payload->sunVisible,
       p_payload->azimuth,
       p_payload->elevation);
+}
+
+static void adcs_sun_measurement_response_callback(
+    ADCSSunMeasurementResponse *p_payload,
+    struct asn1_lfp_decode_data_t *p_data)
+{
+  adcs_sun_measurement_callback(p_payload, p_data);
+  k_sem_give(&adcs_sun_measurement_response);
 }
 
 static void adcs_temperature_callback(
@@ -251,7 +359,7 @@ static void adcs_set_tle_callback(
     struct asn1_lfp_decode_data_t *p_data)
 {
   ARG_UNUSED(p_data);
-  LOG_DBG("ADCS Set TLE: %s", p_payload->result.arr);
+  LOG_DBG("ADCS Set TLE: %s", p_payload->result);
 }
 
 static void adcs_housekeeping_callback(
@@ -271,4 +379,87 @@ static void adcs_housekeeping_callback(
   adcs_temperature_callback(&p_payload->temperature, p_data);
   adcs_error_callback(&p_payload->error, p_data);
   adcs_torque_command_callback(&p_payload->torqueCommand, p_data);
+}
+
+bool cdh_adcs_handle_lfp_message(
+    const lfp_header_t *header,
+    const uint8_t *body,
+    uint16_t body_length)
+{
+  asn1_lfp_decode_data_t data = {
+    .p_on_error_cb = on_error,
+    .p_header = header,
+    .p_body = body,
+    .body_length = body_length,
+  };
+
+  if (ASN1_LFP_HANDLE_MSG(data, adcsSystemId, ADCSSystemStatusResponse,
+                          adcs_system_status_callback)) return true;
+  if (ASN1_LFP_HANDLE_MSG(data, adcsSystemId, ADCSPositionResponse,
+                          adcs_position_callback)) return true;
+  if (ASN1_LFP_HANDLE_MSG(data, adcsSystemId, ADCSVelocityResponse,
+                          adcs_velocity_callback)) return true;
+  if (ASN1_LFP_HANDLE_MSG(data, adcsSystemId, ADCSAttitudeResponse,
+                          adcs_attitude_callback)) return true;
+  if (ASN1_LFP_HANDLE_MSG(data, adcsSystemId, ADCSAttitudeAccuracyResponse,
+                          adcs_attitude_accuracy_callback)) return true;
+  if (ASN1_LFP_HANDLE_MSG(data, adcsSystemId, ADCSGetModeResponse,
+                          adcs_get_mode_callback)) return true;
+  if (ASN1_LFP_HANDLE_MSG(data, adcsSystemId, ADCSSetModeResponse,
+                          adcs_set_mode_callback)) return true;
+  if (ASN1_LFP_HANDLE_MSG(data, adcsSystemId, ADCSPowerEstimateResponse,
+                          adcs_power_estimate_callback)) return true;
+  if (ASN1_LFP_HANDLE_MSG(data, adcsSystemId, ADCSMagneticFieldResponse,
+                          adcs_magnetic_field_callback)) return true;
+  if (ASN1_LFP_HANDLE_MSG(data, adcsSystemId, ADCSSunMeasurementResponse,
+                          adcs_sun_measurement_response_callback)) return true;
+  if (ASN1_LFP_HANDLE_MSG(data, adcsSystemId, ADCSTemperatureResponse,
+                          adcs_temperature_callback)) return true;
+  if (ASN1_LFP_HANDLE_MSG(data, adcsSystemId, ADCSErrorResponse,
+                          adcs_error_callback)) return true;
+  if (ASN1_LFP_HANDLE_MSG(data, adcsSystemId, ADCSTorqueCommandResponse,
+                          adcs_torque_command_callback)) return true;
+  if (ASN1_LFP_HANDLE_MSG(data, adcsSystemId, ADCSSetTLEResponse,
+                          adcs_set_tle_callback)) return true;
+  if (ASN1_LFP_HANDLE_MSG(data, adcsSystemId, ADCSHousekeepingResponse,
+                          adcs_housekeeping_callback)) return true;
+  return false;
+}
+
+void cdh_adcs_mock_respond_to_lfp_request(const lfp_header_t *header)
+{
+  if (lfp_composite_id(header) !=
+      ((adcsSystemId << 8) | lfpIdADCSSunMeasurementRequest)) {
+    return;
+  }
+
+  static uint8_t response_buf[
+      ASN1_LFP_SEND_BUF_SIZE(ADCSSunMeasurementResponse)];
+  const ADCSSunMeasurementResponse response = {
+    .timestamp = {
+      .seconds = 1,
+      .milliseconds = 250,
+    },
+    .sunVisible = TRUE,
+    .azimuth = 1234,
+    .elevation = 4567,
+  };
+
+  const uint32_t size = ASN1_LFP_SERIALIZE(
+      cdhSystemId,
+      adcsSystemId,
+      ADCSSunMeasurementResponse,
+      response_buf,
+      sizeof(response_buf),
+      response);
+
+  if (size == 0) {
+    LOG_WRN("Failed to serialize mock ADCS sun measurement response");
+    return;
+  }
+
+  const int written = uart_transport_write(adcs_uart, response_buf, size);
+  if (written != (int)size) {
+    LOG_WRN("Failed to send mock ADCS sun measurement response: %d", written);
+  }
 }
