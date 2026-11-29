@@ -10,6 +10,7 @@ list(APPEND DTS_ROOT "${CMAKE_CURRENT_LIST_DIR}")
 target_sources(app
         PRIVATE FILE_SET HEADERS BASE_DIRS include FILES
         include/cdh_comms.h
+        include/cdh_adcs.h
         include/cdh_bms.h
         include/cdh_pds.h
         include/lfp_i2c_single.h
