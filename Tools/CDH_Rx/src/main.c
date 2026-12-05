@@ -207,7 +207,8 @@ X(pdsSystemId, PDSHealthCheckResponse, cdh_pds_health_check_callback) \
 X(pdsSystemId, PDSConverterMonitorResponse, cdh_pds_converter_monitor_callback)
 
 #define TRY_ASN1_MESSAGE(target, type, callback) \
-if (ASN1_LFP_HANDLE_MSG(tmp, target, type, callback)) return true;
+    type payload_##type; \
+if (ASN1_LFP_HANDLE_MSG(tmp, target, type, payload_##type, callback)) return true;
 
 static bool decode_message(asn1_lfp_decode_data_t *data)
 {
