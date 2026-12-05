@@ -39,9 +39,6 @@
 #define BMS_RTC(name) RTC_C_ ## name
 #endif
 
-#error "hellooo"
-
-
 typedef struct {
     const lfp_header_t* p_header;
     const uint8_t* p_body;
