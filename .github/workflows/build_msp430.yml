@@ -20,6 +20,8 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
+        # Just add future MSP app names here to build them. 
+        # The app name must match the folder name in APP/
         app: [BMS, PDS_App]
 
     steps:
