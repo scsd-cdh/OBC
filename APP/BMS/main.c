@@ -23,6 +23,14 @@
 #include "BMS.h"
 #include <msp430.h>
 
+#if defined(BMS_BENCH_KEEP_AWAKE) && !defined(BMS_BENCH_TRACE)
+#error "BMS_BENCH_KEEP_AWAKE requires BMS_BENCH_TRACE"
+#endif
+
+#if defined(BMS_BENCH_TRACE) && !defined(__MSP430FR5989__) && !defined(__MSP430FR6989__)
+#error "BMS bench tracing is wired for FR5989 and FR6989"
+#endif
+
 int main(void)
 {
     bms_init();
@@ -32,7 +40,20 @@ int main(void)
         // sampling ISR clears CPUOFF on exit when main has acquisition work.
         __disable_interrupt();
         if (!bms_isr_triggered()) {
+#ifdef BMS_BENCH_TRACE
+            P1OUT |= BIT4;  // Idle interval in either bench build.
+#endif
+#ifdef BMS_BENCH_KEEP_AWAKE
+            __enable_interrupt();
+            while (!bms_isr_triggered()) {
+                // Wait for the same scheduled work without setting CPUOFF.
+            }
+#else
             __bis_SR_register(LPM0_bits | GIE);
+#endif
+#ifdef BMS_BENCH_TRACE
+            P1OUT &= ~BIT4;
+#endif
         } else {
             __enable_interrupt();
         }

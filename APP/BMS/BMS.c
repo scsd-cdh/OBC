@@ -369,6 +369,18 @@ static void gpio_init() {
     PJSEL0 |= BIT4 | BIT5;
     PJREN &= ~(BIT4 | BIT5);
 
+#ifdef BMS_BENCH_TRACE
+    // LaunchPad markers: P1.4 idle, P1.5 temperature scan, P2.3 RTC ISR.
+    P1OUT &= ~(BIT4 | BIT5);
+    P1SEL0 &= ~(BIT4 | BIT5);
+    P1SEL1 &= ~(BIT4 | BIT5);
+    P1DIR |= BIT4 | BIT5;
+    P2OUT &= ~BIT3;
+    P2SEL0 &= ~BIT3;
+    P2SEL1 &= ~BIT3;
+    P2DIR |= BIT3;
+#endif
+
     // Activate port settings after analog, digital and PWM pins are configured.
     PM5CTL0 &= ~LOCKLPM5;
 }
@@ -639,8 +651,16 @@ void bms_collectdata(void) {
         s_power_pending = true;
     }
 
-    if (temperature_due && !collect_temperature_status()) {
-        s_temperature_pending = true;
+    if (temperature_due) {
+#ifdef BMS_BENCH_TRACE
+        P1OUT |= BIT5;
+#endif
+        if (!collect_temperature_status()) {
+            s_temperature_pending = true;
+        }
+#ifdef BMS_BENCH_TRACE
+        P1OUT &= ~BIT5;
+#endif
     }
 
     __disable_interrupt();
@@ -662,6 +682,9 @@ __attribute__((interrupt(RTC_VECTOR)))
 #endif
 void RTC_ISR (void)
 {
+#ifdef BMS_BENCH_TRACE
+    P2OUT |= BIT3;
+#endif
     switch (__even_in_range(RTCIV, 16)) {
         case RTCIV_NONE:         break;
         case RTCIV_RTCRDYIFG:
@@ -681,4 +704,7 @@ void RTC_ISR (void)
     if (bms_isr_triggered()) {
         __bic_SR_register_on_exit(LPM0_bits);
     }
+#ifdef BMS_BENCH_TRACE
+    P2OUT &= ~BIT3;
+#endif
 }
