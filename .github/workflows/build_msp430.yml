@@ -1,0 +1,55 @@
+name: Build MSP430 applications
+
+on:
+  pull_request:
+    branches:
+      - main_protected
+  push:
+    branches:
+      - main_protected
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: "${{ matrix.app }} (MSP430)"
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+
+    strategy:
+      fail-fast: true
+      matrix:
+        # Just add future MSP app names here to build them. 
+        # The app name must match the folder name in APP/
+        app: [BMS, PDS_App]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build ${{ matrix.app }}
+        working-directory: APP/${{ matrix.app }}
+        run: bash ./build.sh
+
+      - name: Verify firmware outputs
+        env:
+          APP_NAME: ${{ matrix.app }}
+        run: |
+          build_dir="APP/${APP_NAME}/build"
+          for extension in bin elf hex map; do
+            if ! compgen -G "${build_dir}/*.${extension}" > /dev/null; then
+              echo "::error::No .${extension} firmware output found in ${build_dir}"
+              exit 1
+            fi
+          done
+
+      - name: Upload ${{ matrix.app }} firmware
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.app }}-firmware
+          path: |
+            APP/${{ matrix.app }}/build/*.bin
+            APP/${{ matrix.app }}/build/*.elf
+            APP/${{ matrix.app }}/build/*.hex
+            APP/${{ matrix.app }}/build/*.map
+          if-no-files-found: error
