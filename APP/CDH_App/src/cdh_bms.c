@@ -18,6 +18,8 @@
 #include "threads.h"
 
 #define I2C_TIMEOUT_MS K_MSEC(1000)
+#define BMS_SAFE_ENTRY_ADC MV_TO_ADC(3376U) // 30% battery voltage from the curve.
+#define BMS_SAFE_EXIT_ADC  MV_TO_ADC(3400U) // 40% battery voltage from the curve.
 
 LOG_MODULE_REGISTER(cdh_bms);
 
@@ -28,13 +30,11 @@ static const struct i2c_dt_spec dev_bms = I2C_DT_SPEC_GET(DT_NODELABEL(bms_i2c))
 static uint8_t lfp_send_buf[MAX_FROM_LIST( // NOLINT(bugprone-branch-clone)
     ASN1_LFP_SEND_BUF_SIZE(BMSPowerStatusRequest),
     ASN1_LFP_SEND_BUF_SIZE(BMSTemperatureStatusRequest),
-    ASN1_LFP_SEND_BUF_SIZE(BMSSystemStatusRequest),
     ASN1_LFP_SEND_BUF_SIZE(BMSSetHeaterDutyRequest)
 )];
 static uint8_t lfp_recv_buf[MAX_FROM_LIST( // NOLINT(bugprone-branch-clone)
     ASN1_LFP_RECV_BUF_SIZE(BMSPowerStatusResponse),
     ASN1_LFP_RECV_BUF_SIZE(BMSTemperatureStatusResponse),
-    ASN1_LFP_RECV_BUF_SIZE(BMSSystemStatusResponse),
     ASN1_LFP_RECV_BUF_SIZE(BMSSetHeaterDutyResponse)
 )];
 
@@ -69,27 +69,11 @@ static inline void bms_battery_handler(const BMSBatteryPackStatus * p_pack, cons
     );
 }
 
-static inline void bms_systemstatus_handler(const BMSSystemStatusResponse * p_status) {
-    LOG_DBG(
-        "BMS System Status:\n\tVersion: %d\n\tUptime: 0x%x\n\t",
-        p_status->version,
-        p_status->uptime
-    );
-
-    // TODO: Handle?
-}
-
 static inline void bms_battery_callback(BMSPowerStatusResponse * p_payload, asn1_lfp_decode_data_t * p_data) {
     ARG_UNUSED(p_data);
 
     bms_battery_handler(&p_payload->batteryPack1, 1);
     bms_battery_handler(&p_payload->batteryPack2, 2);
-}
-
-static inline void bms_systemstatus_callback(BMSSystemStatusResponse * p_payload, asn1_lfp_decode_data_t * p_data) {
-    ARG_UNUSED(p_data);
-
-    bms_systemstatus_handler(p_payload);
 }
 
 static inline void bms_temperature_handler(
