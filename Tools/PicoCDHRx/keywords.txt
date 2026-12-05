@@ -1,0 +1,17 @@
+PicoCDHRx	KEYWORD1
+begin	KEYWORD2
+poll	KEYWORD2
+feed	KEYWORD2
+feedByte	KEYWORD2
+sendDummyRequest	KEYWORD2
+sendBmsSystemStatus	KEYWORD2
+sendBmsPowerStatus	KEYWORD2
+sendBmsTemperatureStatus	KEYWORD2
+sendPdsSystemStatus	KEYWORD2
+sendPdsHealthCheck	KEYWORD2
+sendPdsConverterMonitor	KEYWORD2
+selfTest	KEYWORD2
+PicoBmsPowerStatus	KEYWORD1
+PicoBmsPack	KEYWORD1
+PicoBmsCell	KEYWORD1
+PicoPdsConverterMonitor	KEYWORD1
