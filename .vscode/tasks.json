@@ -1,0 +1,44 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "CDH: Build",
+      "type": "shell",
+      "command": "source \"$HOME/projects/obc-zephyr/.venv/bin/activate\" && west build -d \"$HOME/projects/obc-zephyr/build-cdh-retry\"",
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "problemMatcher": ["$gcc"]
+    },
+    {
+      "label": "CDH: Flash",
+      "type": "shell",
+      "command": "source \"$HOME/projects/obc-zephyr/.venv/bin/activate\" && west flash -d \"$HOME/projects/obc-zephyr/build-cdh-retry\"",
+      "problemMatcher": ["$gcc"]
+    },
+    {
+      "label": "BMS: Build",
+      "type": "process",
+      "command": "bash",
+      "args": ["${workspaceFolder}/APP/BMS/build.sh", "msp430fr6989"],
+      "group": "build",
+      "problemMatcher": ["$gcc"]
+    },
+    {
+      "label": "BMS: Flash",
+      "type": "process",
+      "command": "bash",
+      "args": ["${workspaceFolder}/APP/BMS/flash.sh", "--mcu", "msp430fr6989", "--probe", "${input:bmsProbe}"],
+      "dependsOn": "BMS: Build",
+      "problemMatcher": []
+    }
+  ],
+  "inputs": [
+    {
+      "id": "bmsProbe",
+      "type": "promptString",
+      "description": "BMS debug probe interface (for example /dev/cu.usbmodem12301)"
+    }
+  ]
+}

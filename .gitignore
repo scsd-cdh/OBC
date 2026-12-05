@@ -11,6 +11,7 @@ ProjectFiles/CDH/.generated_files/*
 !/.idea/**
 .idea/copilot**
 .idea/editor.xml
+.DS_Store
 
 /toolchain/
 node_modules/

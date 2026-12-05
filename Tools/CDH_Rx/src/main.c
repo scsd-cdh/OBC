@@ -37,19 +37,6 @@ static inline double cdh_adc_to_float(const uint16_t value)
     return ((double)value * 3.3) / (1 << 12);
 }
 
-static void cdh_bms_system_status_callback(
-    BMSSystemStatusResponse *payload,
-    asn1_lfp_decode_data_t *data
-)
-{
-    ARG_UNUSED(data);
-    LOG_DBG(
-        "BMS System Status:\n\tVersion: %d\n\tUptime: 0x%x",
-        payload->version,
-        payload->uptime
-    );
-}
-
 static void cdh_bms_power_status_callback(
     BMSPowerStatusResponse *payload,
     asn1_lfp_decode_data_t *data
@@ -170,8 +157,6 @@ void endpoint_to_str(uint8_t endpoint, char *buf, size_t buf_size)
 {
     if (endpoint == lfpIdBMSPowerStatusResponse) {
         snprintf(buf, buf_size, "BMSPowerStatusResponse");
-    } else if (endpoint == lfpIdBMSSystemStatusResponse) {
-        snprintf(buf, buf_size, "BMSSystemStatusResponse");
     } else if (endpoint == lfpIdBMSTemperatureStatusResponse) {
         snprintf(buf, buf_size, "BMSTemperatureStatusResponse");
     } else if (endpoint == lfpIdPDSSystemStatusResponse) {
@@ -199,7 +184,6 @@ static void cdh_asn1_error_callback(
 }
 
 #define ASN1_RESPONSE_MESSAGES(X) \
-X(bmsSystemId, BMSSystemStatusResponse, cdh_bms_system_status_callback) \
 X(bmsSystemId, BMSPowerStatusResponse, cdh_bms_power_status_callback) \
 X(bmsSystemId, BMSTemperatureStatusResponse, cdh_bms_temperature_status_callback) \
 X(pdsSystemId, PDSSystemStatusResponse, cdh_pds_system_status_callback) \

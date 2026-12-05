@@ -82,6 +82,12 @@ Tools               # this is for any side tools
 ├── SPI_CC_Studio_proj/msp430fr59...
 ├── UART_CC_Studio_proj/msp430fr...
 ```
+# Testing and Logging
+- Logging utility from zephyr available at ```zephyr/scripts/logging/dictionary/live_log_parser.py```
+- To run it, adapt the log_dictionary.json path to your build file ```./live_log_parser.py ../../../../application/APP/CDH_App/build/zephyr/log_dictionary.json serial /dev/ttyACM0 115200 ```
+- Expected output
+<img width="1849" height="284" alt="image" src="https://github.com/user-attachments/assets/2a0ed3a5-e105-4553-be42-f7a5d5dc0460" />
+
 
 # Branch Naming
 
