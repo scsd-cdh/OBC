@@ -1,0 +1,30 @@
+name: Build MSP430 applications
+
+on:
+  pull_request:
+    branches:
+      - main_protected
+  push:
+    branches:
+      - main_protected
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: "${{ matrix.app }} (MSP430)"
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+
+    strategy:
+      fail-fast: true
+      matrix:
+        app: [BMS, PDS_App]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build ${{ matrix.app }}
+        working-directory: APP/${{ matrix.app }}
+        run: bash ./build.sh
