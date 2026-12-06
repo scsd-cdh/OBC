@@ -1,8 +1,263 @@
+-- COMMS ICD
+--
+-- Scope:
+--   Ground <-> COMMS (CSP/ASN.1)
+--   COMMS <-> CDH    (LFP/ASN.1 over UART)
+--
+-- LFP ID convention (see MIDDLEWARE/LFP/spec.txt and MIDDLEWARE/ASN1SCC/asn1_lfp.h):
+--   - Even lfpId (2N)     => direction 0 (initiator -> target request)
+--   - Odd  lfpId (2N + 1) => direction 1 (target -> initiator response)
+--   - IDs are scoped to the target SystemId (composite ID = target << 8 | lfpId).
+
 COMMS DEFINITIONS AUTOMATIC TAGS ::= BEGIN
 
+SystemId ::= INTEGER(0..15)
+CommandIdentifier ::= INTEGER(0..4294967295)
+SequenceNumber ::= INTEGER(0..4294967295)
+
+-- UTC seconds. 0 means unknown/not set.
+UnixTime ::= INTEGER(0..4294967295)
+
+ProtocolVersionNumber ::= INTEGER(0..255)
+
+SatelliteMode ::= ENUMERATED {
+    unknown(0),
+    boot(1),
+    safe(2),
+    detumble(3),
+    standby(4),
+    uhfComm(5),
+    beacon(6),
+    imaging(7),
+    inference(8),
+    laboratory(9),
+    sBandComm(10),
+    fault(11)
+}
+
+ModeChangeReason ::= ENUMERATED {
+    unknown(0),
+    groundCommand(1),
+    autonomousSafe(2),
+    batteryRecovered(3),
+    detumbleComplete(4),
+    commWindow(5),
+    commTimeout(6),
+    payloadComplete(7),
+    fault(8)
+}
+
+CommandResult ::= ENUMERATED {
+    ok(0),
+    accepted(1),
+    pending(2),
+    rejected(3),
+    unsupported(4),
+    badState(5),
+    unauthorized(6),
+    timeout(7),
+    storageFull(8),
+    busy(9),
+    malformed(10)
+}
+
+LogLevel ::= ENUMERATED {
+    debug(0),
+    info(1),
+    warning(2),
+    error(3),
+    critical(4)
+}
+
+LogSource ::= ENUMERATED {
+    comms(0),
+    cdh(1),
+    bms(2),
+    pds(3),
+    adcs(4),
+    payload(5),
+    unknown(6)
+}
+
+CommandOrigin ::= ENUMERATED {
+    ground(0),
+    comms(1)
+}
+
+-- TLE / ADCS position update
+
+-- Exactly 69 ASCII bytes, no CR/LF. The checksum is the last character.
+TleLine ::= OCTET STRING (SIZE(69))
+
+TleUpdate ::= SEQUENCE {
+    noradId          INTEGER(0..999999),
+    epochUnixSeconds UnixTime,
+    line1            TleLine,
+    line2            TleLine
+}
+
+-- ============================================================================
+-- COMMS <-> CDH LFP messages (initiator = commsSystemId, target = cdhSystemId)
+-- ============================================================================
+
+-- Temporary dummy message kept for Tools/CDH_Rx link testing (endpoint 0, dir 0).
 lfpIdCOMMSDummyRequest INTEGER ::= 0
 COMMSDummyRequest ::= SEQUENCE {
-    placeholder INTEGER(0..4294967295) -- deadbeef or whatever
+    placeholder INTEGER(0..4294967295)
+}
+
+-- Shared authoritative mode snapshot reported by CDH.
+CdhModeStatus ::= SEQUENCE {
+    commandId        CommandIdentifier OPTIONAL,
+    currentMode      SatelliteMode,
+    previousMode     SatelliteMode,
+    reason           ModeChangeReason,
+    changedAt        UnixTime,
+    cdhUptimeSeconds INTEGER(0..4294967295),
+    valid            BOOLEAN
+}
+
+-- COMMS -> CDH (dir 0): Request a mode transition; CDH remains mode authority.
+lfpIdCdhModeCommand INTEGER ::= 16
+CdhModeCommand ::= SEQUENCE {
+    commandId     CommandIdentifier,
+    requestedMode SatelliteMode,
+    reason        ModeChangeReason,
+    requestTime   UnixTime
+}
+
+-- CDH -> COMMS (dir 1): Response to CdhModeCommand (endpoint 16, dir 1).
+lfpIdCdhModeCommandResponse INTEGER ::= 17
+CdhModeCommandResponse ::= SEQUENCE {
+    commandId CommandIdentifier,
+    result    CommandResult,
+    status    CdhModeStatus
+}
+
+-- COMMS -> CDH (dir 0): Ask CDH for its current authoritative mode.
+lfpIdCdhModeStatusRequest INTEGER ::= 18
+CdhModeStatusRequest ::= SEQUENCE {
+    placeholder INTEGER(0)
+}
+
+-- CDH -> COMMS (dir 1): Response to CdhModeStatusRequest (endpoint 18, dir 1).
+lfpIdCdhModeStatusResponse INTEGER ::= 19
+CdhModeStatusResponse ::= SEQUENCE {
+    status CdhModeStatus
+}
+
+-- General CDH telecommands forwarded from Ground/COMMS.
+CdhRebootCommand ::= SEQUENCE {
+    targetSystem SystemId,
+    confirmToken INTEGER(0..4294967295)
+}
+
+CdhCommand ::= CHOICE {
+    nop          INTEGER(0),
+    updateTle    TleUpdate,
+    setTime      UnixTime,
+    rebootSystem CdhRebootCommand
+}
+
+-- COMMS -> CDH (dir 0): Forward a general command to CDH.
+lfpIdCdhCommandRequest INTEGER ::= 20
+CdhCommandRequest ::= SEQUENCE {
+    commandId   CommandIdentifier,
+    origin      CommandOrigin,
+    requestTime UnixTime,
+    command     CdhCommand
+}
+
+-- CDH -> COMMS (dir 1): Response to CdhCommandRequest (endpoint 20, dir 1).
+lfpIdCdhCommandResponse INTEGER ::= 21
+CdhCommandResponse ::= SEQUENCE {
+    commandId CommandIdentifier,
+    result    CommandResult,
+    detail    OCTET STRING (SIZE(0..64)) OPTIONAL
+}
+
+-- ============================================================================
+-- CDH -> COMMS LFP notifications (initiator = cdhSystemId, target = commsSystemId)
+-- ============================================================================
+
+-- CDH -> COMMS (dir 0): Unsolicited mode change push (e.g. autonomous Safe Mode).
+lfpIdCdhModeNotification INTEGER ::= 2
+CdhModeNotification ::= SEQUENCE {
+    status CdhModeStatus
+}
+
+-- COMMS -> CDH (dir 1): Acknowledgement of CdhModeNotification (endpoint 2, dir 1).
+lfpIdCdhModeNotificationAck INTEGER ::= 3
+CdhModeNotificationAck ::= SEQUENCE {
+    acknowledgedMode SatelliteMode
+}
+
+-- ============================================================================
+-- Ground <-> COMMS CSP/ASN.1 command & response envelopes
+-- ============================================================================
+
+CommsPing ::= SEQUENCE {
+    nonce INTEGER(0..4294967295)
+}
+
+CommsPong ::= SEQUENCE {
+    nonce           INTEGER(0..4294967295),
+    protocolVersion ProtocolVersionNumber,
+    commsUptimeSecs INTEGER(0..4294967295)
+}
+
+LogQuery ::= SEQUENCE {
+    startSequence SequenceNumber,
+    maxRecords    INTEGER(0..65535),
+    maxBytes      INTEGER(0..65535),
+    sourceFilter  LogSource OPTIONAL
+}
+
+LogRecord ::= SEQUENCE {
+    recordSequence SequenceNumber,
+    timestamp      UnixTime,
+    source         LogSource,
+    level          LogLevel,
+    payload        OCTET STRING (SIZE(0..144))
+}
+
+LogQueryResponse ::= SEQUENCE {
+    logItem          LogRecord OPTIONAL,
+    remainingRecords INTEGER(0..65535)
+}
+
+LogEraseRequest ::= SEQUENCE {
+    confirmToken INTEGER(0..4294967295),
+    eraseAll     BOOLEAN
+}
+
+CommsCommandBody ::= CHOICE {
+    setMode   CdhModeCommand,
+    getMode   CdhModeStatusRequest,
+    cdh       CdhCommand,
+    getLogs   LogQuery,
+    eraseLogs LogEraseRequest,
+    ping      CommsPing
+}
+
+-- Ground -> COMMS. commandId is used for deduplication and response matching.
+CommsCommand ::= SEQUENCE {
+    commandId CommandIdentifier,
+    request   CommsCommandBody
+}
+
+CommsResponseBody ::= CHOICE {
+    pong       CommsPong,
+    modeStatus CdhModeStatus,
+    logs       LogQueryResponse
+}
+
+-- COMMS -> Ground. Sized to fit within a single 256-byte CSP packet buffer.
+CommsResponse ::= SEQUENCE {
+    commandId    CommandIdentifier,
+    result       CommandResult,
+    responseBody CommsResponseBody OPTIONAL,
+    detail       OCTET STRING (SIZE(0..64)) OPTIONAL
 }
 
 END
