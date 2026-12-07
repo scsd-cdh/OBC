@@ -20,6 +20,7 @@ UnixTime ::= INTEGER(0..4294967295)
 
 ProtocolVersionNumber ::= INTEGER(0..255)
 
+-- This will be shared across all subsystems, we might want to move it to a common ASN.1 file later.
 SatelliteMode ::= ENUMERATED {
     unknown(0),
     boot(1),
@@ -117,36 +118,12 @@ CdhModeStatus ::= SEQUENCE {
     valid            BOOLEAN
 }
 
--- COMMS -> CDH (dir 0): Request a mode transition; CDH remains mode authority.
-lfpIdCdhModeCommand INTEGER ::= 16
-CdhModeCommand ::= SEQUENCE {
-    commandId     CommandIdentifier,
+-- CDH telecommands forwarded from Ground/COMMS; CDH remains mode authority.
+CdhSetModeCommand ::= SEQUENCE {
     requestedMode SatelliteMode,
-    reason        ModeChangeReason,
-    requestTime   UnixTime
+    reason        ModeChangeReason
 }
 
--- CDH -> COMMS (dir 1): Response to CdhModeCommand (endpoint 16, dir 1).
-lfpIdCdhModeCommandResponse INTEGER ::= 17
-CdhModeCommandResponse ::= SEQUENCE {
-    commandId CommandIdentifier,
-    result    CommandResult,
-    status    CdhModeStatus
-}
-
--- COMMS -> CDH (dir 0): Ask CDH for its current authoritative mode.
-lfpIdCdhModeStatusRequest INTEGER ::= 18
-CdhModeStatusRequest ::= SEQUENCE {
-    placeholder INTEGER(0)
-}
-
--- CDH -> COMMS (dir 1): Response to CdhModeStatusRequest (endpoint 18, dir 1).
-lfpIdCdhModeStatusResponse INTEGER ::= 19
-CdhModeStatusResponse ::= SEQUENCE {
-    status CdhModeStatus
-}
-
--- General CDH telecommands forwarded from Ground/COMMS.
 CdhRebootCommand ::= SEQUENCE {
     targetSystem SystemId,
     confirmToken INTEGER(0..4294967295)
@@ -154,12 +131,14 @@ CdhRebootCommand ::= SEQUENCE {
 
 CdhCommand ::= CHOICE {
     nop          INTEGER(0),
+    setMode      CdhSetModeCommand,
+    getMode      INTEGER(0),
     updateTle    TleUpdate,
     setTime      UnixTime,
     rebootSystem CdhRebootCommand
 }
 
--- COMMS -> CDH (dir 0): Forward a general command to CDH.
+-- COMMS -> CDH (dir 0): Forward a command to CDH.
 lfpIdCdhCommandRequest INTEGER ::= 20
 CdhCommandRequest ::= SEQUENCE {
     commandId   CommandIdentifier,
@@ -171,9 +150,10 @@ CdhCommandRequest ::= SEQUENCE {
 -- CDH -> COMMS (dir 1): Response to CdhCommandRequest (endpoint 20, dir 1).
 lfpIdCdhCommandResponse INTEGER ::= 21
 CdhCommandResponse ::= SEQUENCE {
-    commandId CommandIdentifier,
-    result    CommandResult,
-    detail    OCTET STRING (SIZE(0..64)) OPTIONAL
+    commandId  CommandIdentifier,
+    result     CommandResult,
+    modeStatus CdhModeStatus OPTIONAL,
+    detail     OCTET STRING (SIZE(0..64)) OPTIONAL
 }
 
 -- ============================================================================
@@ -232,8 +212,6 @@ LogEraseRequest ::= SEQUENCE {
 }
 
 CommsCommandBody ::= CHOICE {
-    setMode   CdhModeCommand,
-    getMode   CdhModeStatusRequest,
     cdh       CdhCommand,
     getLogs   LogQuery,
     eraseLogs LogEraseRequest,
