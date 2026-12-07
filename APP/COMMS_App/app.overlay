@@ -1,8 +1,41 @@
 / {
 	aliases {
 		transmitter = &uart4;
+		cdh-link = &uart2;
 	};
 };
+
+// FIXME: This conflicts with one of the uart configurations, come back to this
+&spi0 {
+	status = "disabled";
+};
+
+&pwm0 {
+	status = "disabled";
+};
+
+&pwm_led0 {
+	status = "disabled";
+};
+
+&pinctrl {
+	cdh_link_default: cdh_link_default {
+		group1 {
+			pinmux = <PD25C_UART2_RXD>,
+					 <PD26C_UART2_TXD>;
+		};
+	};
+};
+
+&uart2 {
+	status = "okay";
+	// Setting this to 500000 was causing the UART to drop bytes, so it was changed to 115200 for now. This may need to be revisited in the future.
+	current-speed = <115200>;
+
+	pinctrl-0 = <&cdh_link_default>;
+	pinctrl-names = "default";
+};
+
 
 &uart4 {
 	status = "okay";

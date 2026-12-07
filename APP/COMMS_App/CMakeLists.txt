@@ -5,20 +5,33 @@ include("../../settings.cmake")
 find_package(Zephyr)
 project(COMMS)
 
+option(COMMS_MOCK_SERVER "Use mock server instead of libcsp server.c" ON)
+
 target_sources(app
         PRIVATE FILE_SET HEADERS BASE_DIRS include FILES
         include/main.h
         include/test_client.h
         include/server.h
-        include/comms_app.h
+        include/comms_control.h
+        include/comms_sink.h
+        include/comms_store.h
 
         PRIVATE
         src/main.c
-        src/comms_app.c
-        src/test_client.c
-        src/server.c
+        src/comms_control.c
+        src/comms_store_ram.c
+        src/comms_sink.c
         ../../MIDDLEWARE/UART/uart_transport.c
 )
+
+if(COMMS_MOCK_SERVER)
+        target_sources(app PRIVATE src/server_mock.c)
+else()
+        target_sources(app PRIVATE
+                src/test_client.c
+                src/server.c
+        )
+endif()
 
 include("../../MIDDLEWARE/ASN1SCC/asn1scc.cmake")
 

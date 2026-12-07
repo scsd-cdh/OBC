@@ -1,0 +1,99 @@
+#include "server.h"
+
+#include <errno.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#include <zephyr/kernel.h>
+#include <zephyr/logging/log.h>
+#include <zephyr/toolchain.h>
+
+#include "asn1/comms.h"
+#include "comms_control.h"
+#include "comms_sink.h"
+
+LOG_MODULE_REGISTER(server_mock, LOG_LEVEL_INF);
+
+#define MOCK_SERVER_STACK_SIZE 4096
+#define MOCK_SERVER_PRIORITY   0
+#define MOCK_RESP_BUF_SIZE     256
+
+// NOTE: in the real server, this would be CSP data, we wouldn't know what is in it
+static void send_mock_cmd(const CommsCommand *cmd)
+{
+    static uint8_t req_buf[CommsCommand_REQUIRED_BYTES_FOR_ENCODING];
+    static uint8_t resp_buf[MOCK_RESP_BUF_SIZE];
+    static CommsResponse resp;
+
+    BitStream bs;
+    int err = 0;
+
+    BitStream_Init(&bs, req_buf, (long)sizeof(req_buf));
+    if (!CommsCommand_Encode(cmd, &bs, &err, TRUE)) {
+        LOG_ERR("CommsCommand_Encode failed: err=%d", err);
+        return;
+    }
+
+    const size_t req_len = (size_t)BitStream_GetLength(&bs);
+    size_t resp_len = 0;
+
+    const int rc = comms_control_handle_frame(req_buf, req_len,
+                                              resp_buf, sizeof(resp_buf),
+                                              &resp_len);
+    if (rc != 0) {
+        LOG_WRN("comms_control_handle_frame returned %d", rc);
+        return;
+    }
+
+    if (resp_len == 0) {
+        LOG_WRN("comms_control_handle_frame produced empty response");
+        return;
+    }
+
+    BitStream_AttachBuffer(&bs, resp_buf, (long)resp_len);
+    if (!CommsResponse_Decode(&resp, &bs, &err)) {
+        LOG_ERR("CommsResponse_Decode failed: err=%d (resp_len=%zu)", err, resp_len);
+        return;
+    }
+
+    LOG_INF("cmdId=%u -> result=%d (hasBody=%u, hasDetail=%u)",
+            (unsigned int)resp.commandId,
+            (int)resp.result,
+            (unsigned int)resp.exist.responseBody,
+            (unsigned int)resp.exist.detail);
+}
+
+static void mock_server_task(void *p1, void *p2, void *p3)
+{
+    ARG_UNUSED(p1);
+    ARG_UNUSED(p2);
+    ARG_UNUSED(p3);
+
+    LOG_INF("Mock server task started (CSP bypassed)");
+
+    const int sink_rc = comms_sink_start();
+    if (sink_rc != 0) {
+        LOG_ERR("comms_sink_start failed: %d", sink_rc);
+    }
+
+    uint32_t cmd_id = 1;
+    while (1) {
+        CommsCommand cmd;
+        CommsCommand_Initialize(&cmd);
+        cmd.commandId = cmd_id++;
+        cmd.request.kind = ping_PRESENT;
+        cmd.request.u.ping.nonce = 0x12345678U;
+
+        send_mock_cmd(&cmd);
+        k_sleep(K_SECONDS(3));
+    }
+}
+
+K_THREAD_DEFINE(p_mock_server_thread, MOCK_SERVER_STACK_SIZE,
+                mock_server_task, NULL, NULL, NULL,
+                MOCK_SERVER_PRIORITY, 0, K_TICKS_FOREVER);
+
+void start_server(void)
+{
+    k_thread_start(p_mock_server_thread);
+}
