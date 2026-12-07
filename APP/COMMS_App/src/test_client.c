@@ -3,7 +3,6 @@
 #include <csp/csp.h>
 #include <zephyr/logging/log.h>
 
-
 #include "main.h"
 
 LOG_MODULE_REGISTER(client);
