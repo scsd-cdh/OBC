@@ -76,9 +76,9 @@ int main(int argc, char * argv[]) {
 
     /* Start server thread */
 	k_thread_start(p_server_thread);
+	// csp_if_lo.is_default = 1;
 
     /* Start client thread */
 	//k_thread_start(p_client_thread);
-
     return 0;
 }
