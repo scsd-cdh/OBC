@@ -15,12 +15,14 @@ target_sources(app
         include/comms_control.h
         include/comms_sink.h
         include/comms_store.h
+        include/csp_kiss_uart.h
 
         PRIVATE
         src/main.c
         src/comms_control.c
         src/comms_store_ram.c
         src/comms_sink.c
+        src/csp_kiss_uart.c
         ../../MIDDLEWARE/UART/uart_transport.c
 )
 
