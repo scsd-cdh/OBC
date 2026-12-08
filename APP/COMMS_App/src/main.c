@@ -10,7 +10,6 @@
 
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
-#include <zephyr/sys/printk.h>
 
 #include "main.h"
 #include "client.h"
