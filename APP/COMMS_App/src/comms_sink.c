@@ -47,6 +47,7 @@ static void command_on_message(
 
     // TODO: Store logs and results
     // TODO: Handle incoming mode commands
+    //         important: beaconing / safe / comms or transmission
     // TODO: ???
 }
 

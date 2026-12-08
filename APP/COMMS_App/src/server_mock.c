@@ -18,7 +18,6 @@ LOG_MODULE_REGISTER(server_mock, LOG_LEVEL_INF);
 #define MOCK_SERVER_PRIORITY   0
 #define MOCK_RESP_BUF_SIZE     256
 
-// NOTE: in the real server, this would be CSP data, we wouldn't know what is in it
 static void send_mock_cmd(const CommsCommand *cmd)
 {
     static uint8_t req_buf[CommsCommand_REQUIRED_BYTES_FOR_ENCODING];
@@ -37,16 +36,16 @@ static void send_mock_cmd(const CommsCommand *cmd)
     const size_t req_len = (size_t)BitStream_GetLength(&bs);
     size_t resp_len = 0;
 
-    const int rc = comms_control_handle_frame(req_buf, req_len,
-                                              resp_buf, sizeof(resp_buf),
-                                              &resp_len);
+    const int rc = comms_control_handle_payload(req_buf, req_len,
+                                                resp_buf, sizeof(resp_buf),
+                                                &resp_len);
     if (rc != 0) {
-        LOG_WRN("comms_control_handle_frame returned %d", rc);
+        LOG_WRN("comms_control_handle_payload returned %d", rc);
         return;
     }
 
     if (resp_len == 0) {
-        LOG_WRN("comms_control_handle_frame produced empty response");
+        LOG_WRN("comms_control_handle_payload produced empty response");
         return;
     }
 
@@ -81,8 +80,10 @@ static void mock_server_task(void *p1, void *p2, void *p3)
         CommsCommand cmd;
         CommsCommand_Initialize(&cmd);
         cmd.commandId = cmd_id++;
-        cmd.request.kind = ping_PRESENT;
-        cmd.request.u.ping.nonce = 0x12345678U;
+        cmd.request.kind = getRecords_PRESENT;
+        cmd.request.u.getRecords.startSequence = 0;
+        cmd.request.u.getRecords.maxRecords = 1;
+        cmd.request.u.getRecords.maxBytes = 144;
 
         send_mock_cmd(&cmd);
         k_sleep(K_SECONDS(3));
