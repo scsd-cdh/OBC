@@ -18,8 +18,6 @@ SequenceNumber ::= INTEGER(0..4294967295)
 -- UTC seconds. 0 means unknown/not set.
 UnixTime ::= INTEGER(0..4294967295)
 
-ProtocolVersionNumber ::= INTEGER(0..255)
-
 -- This will be shared across all subsystems, we might want to move it to a common ASN.1 file later.
 SatelliteMode ::= ENUMERATED {
     unknown(0),
@@ -62,22 +60,15 @@ CommandResult ::= ENUMERATED {
     malformed(10)
 }
 
-LogLevel ::= ENUMERATED {
-    debug(0),
-    info(1),
-    warning(2),
-    error(3),
-    critical(4)
-}
-
-LogSource ::= ENUMERATED {
+RecordSource ::= ENUMERATED {
     comms(0),
     cdh(1),
     bms(2),
     pds(3),
     adcs(4),
-    payload(5),
-    unknown(6)
+    yeast(5),
+    zetane(6),
+    unknown(7)
 }
 
 CommandOrigin ::= ENUMERATED {
@@ -156,6 +147,24 @@ CdhCommandResponse ::= SEQUENCE {
     detail     OCTET STRING (SIZE(0..64)) OPTIONAL
 }
 
+-- COMMS -> CDH (dir 0): Request a byte chunk of a Zetane image or thumbnail.
+-- Reused directly by Ground <-> COMMS for multi-pass resumable image downlink.
+lfpIdImageChunkRequest INTEGER ::= 22
+ImageChunkRequest ::= SEQUENCE {
+    imageId  INTEGER(0..4294967295),
+    offset   INTEGER(0..4294967295),
+    maxBytes INTEGER(1..160)
+}
+
+-- CDH -> COMMS (dir 1): Chunk payload for ImageChunkRequest (endpoint 22, dir 1).
+lfpIdImageChunkResponse INTEGER ::= 23
+ImageChunkResponse ::= SEQUENCE {
+    imageId    INTEGER(0..4294967295),
+    offset     INTEGER(0..4294967295),
+    totalBytes INTEGER(0..4294967295),
+    data       OCTET STRING (SIZE(0..160))
+}
+
 -- ============================================================================
 -- CDH -> COMMS LFP notifications (initiator = cdhSystemId, target = commsSystemId)
 -- ============================================================================
@@ -176,58 +185,48 @@ CdhModeNotificationAck ::= SEQUENCE {
 -- Ground <-> COMMS CSP/ASN.1 command & response envelopes
 -- ============================================================================
 
-CommsPing ::= SEQUENCE {
-    nonce INTEGER(0..4294967295)
-}
-
-CommsPong ::= SEQUENCE {
-    nonce           INTEGER(0..4294967295),
-    protocolVersion ProtocolVersionNumber,
-    commsUptimeSecs INTEGER(0..4294967295)
-}
-
-LogQuery ::= SEQUENCE {
+-- Store-and-forward record stream covering housekeeping telemetry, event logs,
+-- AstroYeast science data, and Zetane inference summaries/alerts.
+-- Record retention/eviction is handled autonomously onboard (no ground erase command).
+RecordQuery ::= SEQUENCE {
     startSequence SequenceNumber,
     maxRecords    INTEGER(0..65535),
     maxBytes      INTEGER(0..65535),
-    sourceFilter  LogSource OPTIONAL
+    sourceFilter  RecordSource OPTIONAL
 }
 
-LogRecord ::= SEQUENCE {
+-- Tagged opaque record. lfpCompositeId identifies the inner LFP/ASN.1 message
+-- encoded in payload (0 for COMMS-local / non-LFP records).
+TelemetryRecord ::= SEQUENCE {
     recordSequence SequenceNumber,
     timestamp      UnixTime,
-    source         LogSource,
-    level          LogLevel,
+    source         RecordSource,
+    lfpCompositeId INTEGER(0..65535),
     payload        OCTET STRING (SIZE(0..144))
 }
 
-LogQueryResponse ::= SEQUENCE {
-    logItem          LogRecord OPTIONAL,
+RecordQueryResponse ::= SEQUENCE {
+    recordItem       TelemetryRecord OPTIONAL,
     remainingRecords INTEGER(0..65535)
 }
 
-LogEraseRequest ::= SEQUENCE {
-    confirmToken INTEGER(0..4294967295),
-    eraseAll     BOOLEAN
-}
-
 CommsCommandBody ::= CHOICE {
-    cdh       CdhCommand,
-    getLogs   LogQuery,
-    eraseLogs LogEraseRequest,
-    ping      CommsPing
+    cdh           CdhCommand,
+    getRecords    RecordQuery,
+    getImageChunk ImageChunkRequest
 }
 
 -- Ground -> COMMS. commandId is used for deduplication and response matching.
+-- Link-level pings are handled natively by libcsp (csp_service_handler).
 CommsCommand ::= SEQUENCE {
     commandId CommandIdentifier,
     request   CommsCommandBody
 }
 
 CommsResponseBody ::= CHOICE {
-    pong       CommsPong,
     modeStatus CdhModeStatus,
-    logs       LogQueryResponse
+    records    RecordQueryResponse,
+    imageChunk ImageChunkResponse
 }
 
 -- COMMS -> Ground. Sized to fit within a single 256-byte CSP packet buffer.

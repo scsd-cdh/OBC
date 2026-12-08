@@ -12,36 +12,27 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
 
 #include "asn1/comms.h"
 
 LOG_MODULE_REGISTER(comms_control, LOG_LEVEL_INF);
 
-#define COMMS_PROTOCOL_VERSION 1U
-
-static void handle_ping(const CommsCommand *cmd, CommsResponse *resp)
-{
-    resp->result = CommandResult_ok;
-    resp->exist.responseBody = 1;
-    resp->responseBody.kind = pong_PRESENT;
-    resp->responseBody.u.pong.nonce = cmd->request.u.ping.nonce;
-    resp->responseBody.u.pong.protocolVersion = COMMS_PROTOCOL_VERSION;
-    resp->responseBody.u.pong.commsUptimeSecs =
-        (uint32_t)(k_uptime_get() / MSEC_PER_SEC);
-}
-
 static void dispatch_command(const CommsCommand *cmd, CommsResponse *resp)
 {
     resp->commandId = cmd->commandId;
 
     switch (cmd->request.kind) {
-    case ping_PRESENT:
-        handle_ping(cmd, resp);
-        break;
     case cdh_PRESENT:
         /* TODO: Forward to CDH via comms_sink_send_command() */
+        resp->result = CommandResult_unsupported;
+        break;
+    case getRecords_PRESENT:
+        /* TODO: Query stored telemetry/science/log records from comms_store */
+        resp->result = CommandResult_unsupported;
+        break;
+    case getImageChunk_PRESENT:
+        /* TODO: Fetch Zetane image/thumbnail chunk (local cache or CDH LFP) */
         resp->result = CommandResult_unsupported;
         break;
     default:
@@ -53,9 +44,9 @@ static void dispatch_command(const CommsCommand *cmd, CommsResponse *resp)
     }
 }
 
-int comms_control_handle_frame(const uint8_t *rx_buf, size_t rx_len,
-                               uint8_t *tx_buf, size_t tx_cap,
-                               size_t *tx_len)
+int comms_control_handle_payload(const uint8_t *rx_buf, size_t rx_len,
+                                 uint8_t *tx_buf, size_t tx_cap,
+                                 size_t *tx_len)
 {
     if (rx_buf == NULL || tx_buf == NULL || tx_len == NULL) {
         return -EINVAL;
