@@ -55,7 +55,7 @@ int main(void) {
 	csp_iface_t * p_iface = NULL;
 	const csp_usart_conf_t conf = {
 		.device = kiss_device,
-		.baudrate = 500000,
+		.baudrate = 115200,
 		.databits = 8,
 		.stopbits = 1,
 		.paritysetting = 0,

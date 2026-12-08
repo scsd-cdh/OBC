@@ -5,7 +5,7 @@ include("../../settings.cmake")
 find_package(Zephyr)
 project(COMMS)
 
-option(COMMS_MOCK_SERVER "Use mock server instead of libcsp server.c" ON)
+option(COMMS_MOCK_SERVER "Use mock server instead of libcsp server.c" OFF)
 
 target_sources(app
         PRIVATE FILE_SET HEADERS BASE_DIRS include FILES
