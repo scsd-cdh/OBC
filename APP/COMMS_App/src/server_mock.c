@@ -80,10 +80,9 @@ static void mock_server_task(void *p1, void *p2, void *p3)
         CommsCommand cmd;
         CommsCommand_Initialize(&cmd);
         cmd.commandId = cmd_id++;
-        cmd.request.kind = getRecords_PRESENT;
-        cmd.request.u.getRecords.startSequence = 0;
-        cmd.request.u.getRecords.maxRecords = 1;
-        cmd.request.u.getRecords.maxBytes = 144;
+        cmd.request.kind = listFiles_PRESENT;
+        cmd.request.u.listFiles.category = FileCategory_all;
+        cmd.request.u.listFiles.startIndex = 0;
 
         send_mock_cmd(&cmd);
         k_sleep(K_SECONDS(3));

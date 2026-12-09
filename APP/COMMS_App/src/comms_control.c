@@ -65,12 +65,13 @@ static void dispatch_command(const CommsCommand *cmd, CommsResponse *resp)
             memcpy(resp->detail.arr, cdh_resp.detail.arr, n);
         }
         break;
-    case getRecords_PRESENT:
-        /* TODO: Query stored telemetry/science/log records from comms_store */
+    }
+    case listFiles_PRESENT:
+        /* TODO: List stored LittleFS files via comms_store_list_files() */
         resp->result = CommandResult_unsupported;
         break;
-    case getImageChunk_PRESENT:
-        /* TODO: Fetch Zetane image/thumbnail chunk (local cache or CDH LFP) */
+    case readFileChunk_PRESENT:
+        /* TODO: Read file chunk via comms_store_read_chunk() (or CDH LFP fallback) */
         resp->result = CommandResult_unsupported;
         break;
     default:

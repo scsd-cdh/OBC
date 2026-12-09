@@ -13,7 +13,6 @@ COMMS DEFINITIONS AUTOMATIC TAGS ::= BEGIN
 
 SystemId ::= INTEGER(0..15)
 CommandIdentifier ::= INTEGER(0..4294967295)
-SequenceNumber ::= INTEGER(0..4294967295)
 
 -- UTC seconds. 0 means unknown/not set.
 UnixTime ::= INTEGER(0..4294967295)
@@ -60,15 +59,12 @@ CommandResult ::= ENUMERATED {
     malformed(10)
 }
 
-RecordSource ::= ENUMERATED {
-    comms(0),
-    cdh(1),
-    bms(2),
-    pds(3),
-    adcs(4),
-    yeast(5),
-    zetane(6),
-    unknown(7)
+-- LittleFS file categories stored onboard (mapped to e.g. /lfs/logs, /lfs/pay, /lfs/img).
+FileCategory ::= ENUMERATED {
+    logs(0),
+    payload(1),
+    image(2),
+    all(3)       -- Filter value for FileListRequest only
 }
 
 CommandOrigin ::= ENUMERATED {
@@ -147,19 +143,21 @@ CdhCommandResponse ::= SEQUENCE {
     detail     OCTET STRING (SIZE(0..64)) OPTIONAL
 }
 
--- COMMS -> CDH (dir 0): Request a byte chunk of a Zetane image or thumbnail.
--- Reused directly by Ground <-> COMMS for multi-pass resumable image downlink.
-lfpIdImageChunkRequest INTEGER ::= 22
-ImageChunkRequest ::= SEQUENCE {
-    imageId  INTEGER(0..4294967295),
+-- COMMS -> CDH (dir 0): Request a byte chunk of a stored file (logs, payload, or image).
+-- Reused directly by Ground <-> COMMS for multi-pass resumable file downlink.
+lfpIdFileChunkRequest INTEGER ::= 22
+FileChunkRequest ::= SEQUENCE {
+    category FileCategory,
+    fileId   INTEGER(0..4294967295),
     offset   INTEGER(0..4294967295),
     maxBytes INTEGER(1..160)
 }
 
--- CDH -> COMMS (dir 1): Chunk payload for ImageChunkRequest (endpoint 22, dir 1).
-lfpIdImageChunkResponse INTEGER ::= 23
-ImageChunkResponse ::= SEQUENCE {
-    imageId    INTEGER(0..4294967295),
+-- CDH -> COMMS (dir 1): Chunk payload for FileChunkRequest (endpoint 22, dir 1).
+lfpIdFileChunkResponse INTEGER ::= 23
+FileChunkResponse ::= SEQUENCE {
+    category   FileCategory,
+    fileId     INTEGER(0..4294967295),
     offset     INTEGER(0..4294967295),
     totalBytes INTEGER(0..4294967295),
     data       OCTET STRING (SIZE(0..160))
@@ -185,35 +183,27 @@ CdhModeNotificationAck ::= SEQUENCE {
 -- Ground <-> COMMS CSP/ASN.1 command & response envelopes
 -- ============================================================================
 
--- Store-and-forward record stream covering housekeeping telemetry, event logs,
--- AstroYeast science data, and Zetane inference summaries/alerts.
--- Record retention/eviction is handled autonomously onboard (no ground erase command).
-RecordQuery ::= SEQUENCE {
-    startSequence SequenceNumber,
-    maxRecords    INTEGER(0..65535),
-    maxBytes      INTEGER(0..65535),
-    sourceFilter  RecordSource OPTIONAL
+-- LittleFS-backed onboard file discovery (retention/eviction is handled autonomously onboard).
+FileInfo ::= SEQUENCE {
+    category  FileCategory,
+    fileId    INTEGER(0..4294967295),
+    sizeBytes INTEGER(0..4294967295)
 }
 
--- Tagged opaque record. lfpCompositeId identifies the inner LFP/ASN.1 message
--- encoded in payload (0 for COMMS-local / non-LFP records).
-TelemetryRecord ::= SEQUENCE {
-    recordSequence SequenceNumber,
-    timestamp      UnixTime,
-    source         RecordSource,
-    lfpCompositeId INTEGER(0..65535),
-    payload        OCTET STRING (SIZE(0..144))
+FileListRequest ::= SEQUENCE {
+    category   FileCategory,
+    startIndex INTEGER(0..65535)
 }
 
-RecordQueryResponse ::= SEQUENCE {
-    recordItem       TelemetryRecord OPTIONAL,
-    remainingRecords INTEGER(0..65535)
+FileListResponse ::= SEQUENCE {
+    files      SEQUENCE (SIZE(0..16)) OF FileInfo,
+    totalFiles INTEGER(0..65535)
 }
 
 CommsCommandBody ::= CHOICE {
     cdh           CdhCommand,
-    getRecords    RecordQuery,
-    getImageChunk ImageChunkRequest
+    listFiles     FileListRequest,
+    readFileChunk FileChunkRequest
 }
 
 -- Ground -> COMMS. commandId is used for deduplication and response matching.
@@ -225,8 +215,8 @@ CommsCommand ::= SEQUENCE {
 
 CommsResponseBody ::= CHOICE {
     modeStatus CdhModeStatus,
-    records    RecordQueryResponse,
-    imageChunk ImageChunkResponse
+    fileList   FileListResponse,
+    fileChunk  FileChunkResponse
 }
 
 -- COMMS -> Ground. Sized to fit within a single 256-byte CSP packet buffer.
