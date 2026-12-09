@@ -11,10 +11,12 @@
 #include <msp430.h>
 #include <stddef.h>
 
-#if defined(__MSP430FR5989__) || defined(__MSP430FR6989__)
-#include "rtc_c.h"
-#elif defined(__MSP430FR5969__)
+#if defined(__MSP430FR5969__)
 #include "rtc_b.h"
+#define PDS_RTC(name) RTC_B_ ## name
+#else
+#include "rtc_c.h"
+#define PDS_RTC(name) RTC_C_ ## name
 #endif
 
 #define PDS_FW_VERSION 1
@@ -40,7 +42,10 @@ static const PDSHealthCheckResponse s_health_check = {
     }
 };
 
+// RTC read-ready events schedule one-second scans; RT1PS supplies retry slots.
 static volatile bool s_isr_triggered = false;
+static volatile bool s_converter_pending = false;
+static volatile bool s_flags_pending = false;
 static volatile bool s_heartbeat_received = false;
 
 // Acquisition owns s_reading_buffer; CDH serializes only s_comm_buffer.
@@ -132,28 +137,20 @@ static void check_converter_flags(void)
     }
 }
 
-static void init_hardware(void)
+static void gpio_init(void)
 {
-    WDTCTL = WDTPW | WDTHOLD;
-
+    // I2C pins
     P1SEL0 |= BIT6 | BIT7;
     P1SEL1 &= ~(BIT6 | BIT7);
 
-
-#if defined(__MSP430FR5989__)
-    P9SEL0 |= BIT3 | BIT4 | BIT5 | BIT6 | BIT7;
-    P9SEL1 |= BIT3 | BIT4 | BIT5 | BIT6 | BIT7;
-#elif defined(__MSP430FR6989__) /*dev kit specific for our test bench*/
-    P8SEL0 |= BIT4 | BIT5 | BIT6;
-    P8SEL1 |= BIT4 | BIT5 | BIT6;
-    P9SEL0 |= BIT2 | BIT3;
-    P9SEL1 |= BIT2 | BIT3;
-#endif
-
-    PM5CTL0 &= ~LOCKLPM5;
-
+    // Preload converter run outputs HIGH before enabling output direction so
+    // releasing LOCKLPM5 does not glitch converters low.
+    GPIO_setOutputHighOnPin(CONV_RUN_A_PORT, CONV_RUN_A_PIN);
+    GPIO_setOutputHighOnPin(CONV_RUN_B_PORT, CONV_RUN_B_PIN);
     GPIO_setAsOutputPin(CONV_RUN_A_PORT, CONV_RUN_A_PIN);
     GPIO_setAsOutputPin(CONV_RUN_B_PORT, CONV_RUN_B_PIN);
+
+    // Converter fault flag inputs
     GPIO_setAsInputPin(CONV_FLAG1_X_PLUS_PORT, CONV_FLAG1_X_PLUS_PIN);
     GPIO_setAsInputPin(CONV_FLAG2_X_PLUS_PORT, CONV_FLAG2_X_PLUS_PIN);
     GPIO_setAsInputPin(CONV_FLAG1_X_MINUS_PORT, CONV_FLAG1_X_MINUS_PIN);
@@ -162,37 +159,37 @@ static void init_hardware(void)
     GPIO_setAsInputPin(CONV_FLAG2_Y_PLUS_PORT, CONV_FLAG2_Y_PLUS_PIN);
     GPIO_setAsInputPin(CONV_FLAG1_Y_MINUS_PORT, CONV_FLAG1_Y_MINUS_PIN);
     GPIO_setAsInputPin(CONV_FLAG2_Y_MINUS_PORT, CONV_FLAG2_Y_MINUS_PIN);
-    GPIO_setOutputHighOnPin(CONV_RUN_A_PORT, CONV_RUN_A_PIN);
-    GPIO_setOutputHighOnPin(CONV_RUN_B_PORT, CONV_RUN_B_PIN);
 
-
-    clock_init_16mhz();
-
-#if defined(__MSP430FR5989__) || defined(__MSP430FR6989__)
-    Calendar current_time = {
-        .Seconds = 0, .Minutes = 0, .Hours = 0, .DayOfWeek = 0,
-        .DayOfMonth = 0, .Month = 0, .Year = 0x7E9
-    };
-    RTC_C_initCalendar(RTC_C_BASE, &current_time, RTC_C_FORMAT_BCD);
-    RTC_C_configureCalendarAlarmParam alarm = {0};
-    alarm.minutesAlarm = 0x2;
-    RTC_C_configureCalendarAlarm(RTC_C_BASE, &alarm);
-    RTC_C_clearInterrupt(RTC_C_BASE, RTC_C_CLOCK_READ_READY_INTERRUPT |
-                         RTC_C_TIME_EVENT_INTERRUPT | RTC_C_CLOCK_ALARM_INTERRUPT);
-#elif defined(__MSP430FR5969__)
-    Calendar current_time = {
-        .Seconds = 0, .Minutes = 0, .Hours = 0, .DayOfWeek = 0,
-        .DayOfMonth = 0, .Month = 0, .Year = 0x7E9
-    };
-    RTC_B_initCalendar(RTC_B_BASE, &current_time, RTC_B_FORMAT_BCD);
-    RTC_B_configureCalendarAlarmParam alarm = {0};
-    alarm.minutesAlarm = 0x2;
-    RTC_B_configureCalendarAlarm(RTC_B_BASE, &alarm);
-    RTC_B_clearInterrupt(RTC_B_BASE, RTC_B_CLOCK_READ_READY_INTERRUPT |
-                         RTC_B_TIME_EVENT_INTERRUPT | RTC_B_CLOCK_ALARM_INTERRUPT);
+#if defined(__MSP430FR5989__)
+    const uint8_t p9_analog_pins = BIT3 | BIT4 | BIT5 | BIT6 | BIT7;
+    P9DIR &= ~p9_analog_pins;
+    P9REN &= ~p9_analog_pins;
+    P9SEL0 |= p9_analog_pins;
+    P9SEL1 |= p9_analog_pins;
+#elif defined(__MSP430FR6989__) /* dev kit specific for our test bench */
+    const uint8_t p8_analog_pins = BIT4 | BIT5 | BIT6;
+    const uint8_t p9_analog_pins = BIT2 | BIT3;
+    P8DIR &= ~p8_analog_pins;
+    P8REN &= ~p8_analog_pins;
+    P8SEL0 |= p8_analog_pins;
+    P8SEL1 |= p8_analog_pins;
+    P9DIR &= ~p9_analog_pins;
+    P9REN &= ~p9_analog_pins;
+    P9SEL0 |= p9_analog_pins;
+    P9SEL1 |= p9_analog_pins;
 #endif
-    rtc_init();
 
+    // 32.768 kHz crystal: PJ.4/LFXIN and PJ.5/LFXOUT.
+    PJSEL1 &= ~(BIT4 | BIT5);
+    PJSEL0 |= BIT4 | BIT5;
+    PJREN &= ~(BIT4 | BIT5);
+
+    // Activate port settings after analog, digital, I2C, and crystal pins are configured.
+    PM5CTL0 &= ~LOCKLPM5;
+}
+
+static void adc_init(void)
+{
     ADC_initMultiple();
     ADC12_B_disableConversions(ADC12_B_BASE, 1);
     ADC_PinSelect(INT_5V_VS, ADC12_B_MEMORY_0);
@@ -210,6 +207,96 @@ static void init_hardware(void)
     };
     ADC12_B_configureMemory(ADC12_B_BASE, &end_of_sequence);
     ADC12CTL1 |= ADC12CONSEQ_1;
+}
+
+static void hardware_init(void)
+{
+    WDTCTL = WDTPW | WDTHOLD;
+    gpio_init();
+    clock_init_16mhz();
+    adc_init();
+}
+
+// Calendar mode uses the 32.768 kHz crystal directly. RT1PS sees 128 Hz;
+// its /16 interrupt provides 125 ms retry slots without consuming Timer_A0.
+// Apply after the shared rtc_init(), before main enables global interrupts.
+static bool pds_rtc_config(void)
+{
+    const uint8_t interrupts = PDS_RTC(CLOCK_READ_READY_INTERRUPT) |
+        PDS_RTC(TIME_EVENT_INTERRUPT) | PDS_RTC(CLOCK_ALARM_INTERRUPT) |
+        PDS_RTC(PRESCALE_TIMER0_INTERRUPT) | PDS_RTC(PRESCALE_TIMER1_INTERRUPT) |
+        PDS_RTC(OSCILLATOR_FAULT_INTERRUPT);
+    PDS_RTC(holdClock)(PDS_RTC(BASE));
+    PDS_RTC(disableInterrupt)(PDS_RTC(BASE), interrupts);
+
+    CSCTL0_H = CSKEY_H;
+    CSCTL4 &= ~(LFXTOFF | LFXTBYPASS);
+    CSCTL4 |= LFXTDRIVE_3;
+    bool ready = false;
+    // At 16 MHz, each delay is 100 us: finite startup budget of about 1 s.
+    for (uint16_t attempt = 0; attempt < 10000u; attempt++) {
+        CSCTL5 &= ~LFXTOFFG;
+        SFRIFG1 &= ~OFIFG;
+        __delay_cycles(1600);
+        if (!(CSCTL5 & LFXTOFFG)) {
+            ready = true;
+            break;
+        }
+    }
+    CSCTL0_H = 0;
+    if (!ready) {
+        return false;
+    }
+
+#if !defined(__MSP430FR5969__)
+    RTCCTL0_H = RTCKEY_H;
+    RTCCTL13 |= RTCMODE;
+    RTCCTL0_H = 0;
+#endif
+    // Valid calendar seed; acquisition needs intervals, not wall-clock time.
+    Calendar calendar = {
+        .Seconds = 0,
+        .Minutes = 0,
+        .Hours = 0,
+        .DayOfWeek = 6,
+        .DayOfMonth = 1,
+        .Month = 1,
+        .Year = 2000
+    };
+    PDS_RTC(initCalendar)(PDS_RTC(BASE), &calendar, PDS_RTC(FORMAT_BINARY));
+    PDS_RTC(setCalendarEvent)(PDS_RTC(BASE), PDS_RTC(CALENDAREVENT_MINUTECHANGE));
+
+    PDS_RTC(configureCalendarAlarmParam) alarm = {
+        .minutesAlarm = 2,
+        .hoursAlarm = PDS_RTC(ALARMCONDITION_OFF),
+        .dayOfWeekAlarm = PDS_RTC(ALARMCONDITION_OFF),
+        .dayOfMonthAlarm = PDS_RTC(ALARMCONDITION_OFF)
+    };
+    PDS_RTC(configureCalendarAlarm)(PDS_RTC(BASE), &alarm);
+
+    PDS_RTC(setPrescaleValue)(PDS_RTC(BASE), PDS_RTC(PRESCALE_0), 0);
+    PDS_RTC(setPrescaleValue)(PDS_RTC(BASE), PDS_RTC(PRESCALE_1), 0);
+    PDS_RTC(definePrescaleEvent)(PDS_RTC(BASE), PDS_RTC(PRESCALE_1),
+                                 PDS_RTC(PSEVENTDIVIDER_16));
+    PDS_RTC(clearInterrupt)(PDS_RTC(BASE), interrupts);
+    PDS_RTC(enableInterrupt)(PDS_RTC(BASE),
+                             PDS_RTC(CLOCK_READ_READY_INTERRUPT) |
+                             PDS_RTC(TIME_EVENT_INTERRUPT) |
+                             PDS_RTC(CLOCK_ALARM_INTERRUPT));
+    PDS_RTC(startClock)(PDS_RTC(BASE));
+    return true;
+}
+
+// Called with interrupts disabled after publishing a pass. Keep the retry
+// interrupt off while healthy so idle wakeups occur only once per second.
+static void retry_interrupt_update(void)
+{
+    if (s_converter_pending) {
+        PDS_RTC(clearInterrupt)(PDS_RTC(BASE), PDS_RTC(PRESCALE_TIMER1_INTERRUPT));
+        PDS_RTC(enableInterrupt)(PDS_RTC(BASE), PDS_RTC(PRESCALE_TIMER1_INTERRUPT));
+    } else {
+        PDS_RTC(disableInterrupt)(PDS_RTC(BASE), PDS_RTC(PRESCALE_TIMER1_INTERRUPT));
+    }
 }
 
 static bool on_header(const lfp_header_t *header, void *ctx)
@@ -321,7 +408,7 @@ static void on_message(const lfp_header_t *header, const uint8_t *body,
     (void)ASN1_LFP_HANDLE_MSG(data, pdsSystemId, PDSRebootRequest, send_reboot);
 }
 
-static void init_communication(void)
+static void comm_init(void)
 {
     lfp_i2c_init(&s_lfp_ctx, I2C_MODULE_UCB0, SLAVE_ADDR);
     lfp_stream_init(&s_lfp_ctx, s_rx_body_buffer, sizeof(s_rx_body_buffer),
@@ -330,8 +417,11 @@ static void init_communication(void)
 
 void pds_init(void)
 {
-    init_hardware();
-    init_communication();
+    hardware_init();
+    comm_init();
+
+    rtc_init();
+    (void)pds_rtc_config();
 }
 
 bool pds_isr_triggered(void)
@@ -339,11 +429,44 @@ bool pds_isr_triggered(void)
     return s_isr_triggered;
 }
 
+// Claim scheduled work atomically, then attempt each pending task once.
+// Pending flags are cleared before reading so a new RTC event during a scan
+// remains pending. A failed ADC scan is retried in full on the next 125 ms slot.
 void pds_collectdata(void)
 {
-    (void)collect_converter_status();
-    check_converter_flags();
+    uint16_t gie = __get_SR_register() & GIE;
+
+    __disable_interrupt();
+    if (!s_isr_triggered) {
+        if (gie) {
+            __enable_interrupt();
+        }
+        return;
+    }
+
+    bool converter_due = s_converter_pending;
+    bool flags_due = s_flags_pending;
     s_isr_triggered = false;
+    s_converter_pending = false;
+    s_flags_pending = false;
+    if (gie) {
+        __enable_interrupt();
+    }
+
+    bool converter_failed = converter_due && !collect_converter_status();
+
+    if (flags_due) {
+        check_converter_flags();
+    }
+
+    __disable_interrupt();
+    if (converter_failed) {
+        s_converter_pending = true;
+    }
+    retry_interrupt_update();
+    if (gie) {
+        __enable_interrupt();
+    }
 }
 
 #if defined(__TI_COMPILER_VERSION__) || defined(__IAR_SYSTEMS_ICC__)
@@ -355,17 +478,27 @@ __attribute__((interrupt(RTC_VECTOR)))
 void RTC_ISR(void)
 {
     switch (__even_in_range(RTCIV, 16)) {
-    case 4:
+    case RTCIV_NONE:
+        break;
+    case RTCIV_RTCRDYIFG:
+        s_converter_pending = true;
+        s_flags_pending = true;
         s_isr_triggered = true;
-
+        break;
+    case RTCIV_RTCTEVIFG:
         if (s_heartbeat_received) {
             s_heartbeat_received = false;
         } else {
             pds_reboot();
         }
         break;
-    case 6:
+    case RTCIV_RTCAIFG:
         pds_reboot();
+        break;
+    case RTCIV_RT1PSIFG:
+        if (s_converter_pending) {
+            s_isr_triggered = true;
+        }
         break;
     default:
         break;
