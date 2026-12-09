@@ -11,9 +11,12 @@
 #include <errno.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 
 #include <zephyr/logging/log.h>
+#include <zephyr/sys/util.h>
 
+#include "comms_sink.h"
 #include "asn1/comms.h"
 
 LOG_MODULE_REGISTER(comms_control, LOG_LEVEL_INF);
@@ -23,9 +26,44 @@ static void dispatch_command(const CommsCommand *cmd, CommsResponse *resp)
     resp->commandId = cmd->commandId;
 
     switch (cmd->request.kind) {
-    case cdh_PRESENT:
-        /* TODO: Forward to CDH via comms_sink_send_command() */
-        resp->result = CommandResult_unsupported;
+    case cdh_PRESENT: {
+        LOG_INF("Forwarding command to CDH: cmdId=%u", (unsigned int)cmd->commandId);
+
+        CdhCommandResponse cdh_resp;
+        CdhCommandResponse_Initialize(&cdh_resp);
+
+        const CdhCommandRequest cdh_request = {
+            .commandId = cmd->commandId,
+            .origin = CommandOrigin_ground,
+            .requestTime = 0, // FIXME: use get_unix_time()
+            .command = cmd->request.u.cdh,
+        };
+
+        const int rc = comms_sink_send_command(&cdh_request, &cdh_resp, K_MSEC(1000));
+        if (rc == -ETIMEDOUT) {
+            LOG_WRN("CDH command timed out: cmdId=%u", (unsigned int)cmd->commandId);
+            resp->result = CommandResult_timeout;
+            break;
+        }
+        if (rc != 0) {
+            LOG_ERR("Failed to forward command to CDH: cmdId=%u rc=%d",
+                    (unsigned int)cmd->commandId, rc);
+            resp->result = CommandResult_rejected;
+            break;
+        }
+
+        resp->result = cdh_resp.result;
+        if (cdh_resp.exist.modeStatus) {
+            resp->exist.responseBody = 1;
+            resp->responseBody.kind = modeStatus_PRESENT;
+            resp->responseBody.u.modeStatus = cdh_resp.modeStatus;
+        }
+        if (cdh_resp.exist.detail) {
+            const size_t n = MIN((size_t)cdh_resp.detail.nCount, sizeof(resp->detail.arr));
+            resp->exist.detail = 1;
+            resp->detail.nCount = (int)n;
+            memcpy(resp->detail.arr, cdh_resp.detail.arr, n);
+        }
         break;
     case getRecords_PRESENT:
         /* TODO: Query stored telemetry/science/log records from comms_store */
