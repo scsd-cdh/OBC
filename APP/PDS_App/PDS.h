@@ -1,3 +1,8 @@
+/**
+ * @file
+ * @brief Power Distribution System (PDS) application interface for MSP430.
+ */
+
 #ifndef PDS_H
 #define PDS_H
 
@@ -51,8 +56,27 @@
 #define TEMP_SENSE P1_3
 #endif
 
+/**
+ * @brief Initializes the Power Distribution System hardware and communication.
+ *
+ * Sets up ADCs, GPIOs, crystal/RTC scheduling, and telemetry/telecommand channels.
+ */
 void pds_init(void);
+
+/**
+ * @brief Check whether the scheduler has requested a scan or retry.
+ *
+ * @return `true` if acquisition work is pending;
+ *         `false` otherwise.
+ */
 bool pds_isr_triggered(void);
+
+/**
+ * @brief Handle a pending one-second scan or a scheduled failed-read retry.
+ *
+ * @pre pds_init() has been called. Run in main, with interrupts enabled.
+ * @post Only complete successful ADC scans are published. Failed scans remain pending.
+ */
 void pds_collectdata(void);
 
 #endif

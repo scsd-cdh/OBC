@@ -21,15 +21,21 @@
 //******************************************************************************
 
 #include "PDS.h"
-#include "msp430.h"
+#include <msp430.h>
 
 int main(void)
 {
     pds_init();
-    __bis_SR_register(GIE);
     while (1) {
-        if (pds_isr_triggered()) {
-            pds_collectdata();
+        // Checking work and setting CPUOFF are atomic with respect to ISRs.
+        // CDH I2C ISRs handle messages and return directly to LPM0; the
+        // sampling ISR clears CPUOFF on exit when main has acquisition work.
+        __disable_interrupt();
+        if (!pds_isr_triggered()) {
+            __bis_SR_register(LPM0_bits | GIE);
+        } else {
+            __enable_interrupt();
         }
+        pds_collectdata();
     }
 }

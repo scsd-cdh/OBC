@@ -503,4 +503,8 @@ void RTC_ISR(void)
     default:
         break;
     }
+
+    if (pds_isr_triggered()) {
+        __bic_SR_register_on_exit(LPM0_bits);
+    }
 }
