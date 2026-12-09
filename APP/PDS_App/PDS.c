@@ -84,14 +84,22 @@ static void pds_fault(void)
     pds_reboot();
 }
 
-static void pds_process(void)
+// Each collection builds a complete local result and publishes only on success.
+static bool collect_converter_status(void)
 {
     PDSConverterMonitorResponse converter;
+
+    // Do not reconfigure a previous conversion if it is still stuck busy.
+    if (ADC_waitForConversion() != ADC_STATUS_OK) {
+        return false;
+    }
 
     ADC12_B_startConversion(ADC12_B_BASE,
                             ADC12_B_START_AT_ADC12MEM0,
                             ADC12_B_SEQOFCHANNELS);
-    while (ADC12_B_isBusy(ADC12_B_BASE)) {
+
+    if (ADC_waitForConversion() != ADC_STATUS_OK) {
+        return false;
     }
 
     converter.int5vVs =
@@ -111,7 +119,11 @@ static void pds_process(void)
     if (gie) {
         __enable_interrupt();
     }
+    return true;
+}
 
+static void check_converter_flags(void)
+{
     for (size_t i = 0; i < sizeof(s_flag_ports); ++i) {
         if (GPIO_getInputPinValue(s_flag_ports[i], s_flag_pins[i]) == GPIO_INPUT_PIN_HIGH) {
             pds_fault();
@@ -329,7 +341,8 @@ bool pds_isr_triggered(void)
 
 void pds_collectdata(void)
 {
-    pds_process();
+    (void)collect_converter_status();
+    check_converter_flags();
     s_isr_triggered = false;
 }
 
