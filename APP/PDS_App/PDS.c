@@ -40,24 +40,28 @@ static const PDSHealthCheckResponse s_health_check = {
     }
 };
 
-static volatile bool s_isr_triggered;
-static bool s_heartbeat_received;
-static PDSConverterMonitorResponse s_converter_data;
+static volatile bool s_isr_triggered = false;
+static volatile bool s_heartbeat_received = false;
+
+// Acquisition owns s_reading_buffer; CDH serializes only s_comm_buffer.
+static volatile PDSConverterMonitorResponse s_reading_buffer;
+static volatile PDSConverterMonitorResponse s_comm_buffer;
+
 static lfp_stream_ctx_t s_lfp_ctx;
 static uint8_t s_rx_body_buffer[ASN1_LFP_RECV_BUF_SIZE(PDSHealthCheckResponse)];
-static uint8_t s_systemstatus_tx_buf[ASN1_LFP_SEND_BUF_SIZE(PDSSystemStatusResponse)];
-static uint8_t s_healthcheck_tx_buf[ASN1_LFP_SEND_BUF_SIZE(PDSHealthCheckResponse)];
-static uint8_t s_converter_tx_buf[ASN1_LFP_SEND_BUF_SIZE(PDSConverterMonitorResponse)];
-static uint8_t s_reboot_tx_buf[ASN1_LFP_SEND_BUF_SIZE(PDSRebootResponse)];
-static uint32_t s_uptime;
+static volatile uint8_t s_systemstatus_tx_buf[ASN1_LFP_SEND_BUF_SIZE(PDSSystemStatusResponse)];
+static volatile uint8_t s_healthcheck_tx_buf[ASN1_LFP_SEND_BUF_SIZE(PDSHealthCheckResponse)];
+static volatile uint8_t s_converter_tx_buf[ASN1_LFP_SEND_BUF_SIZE(PDSConverterMonitorResponse)];
+static volatile uint8_t s_reboot_tx_buf[ASN1_LFP_SEND_BUF_SIZE(PDSRebootResponse)];
+static uint32_t s_uptime = 0;
 
-static uint8_t s_flag_ports[] = {
+static const uint8_t s_flag_ports[] = {
     CONV_FLAG1_X_PLUS_PORT, CONV_FLAG2_X_PLUS_PORT,
     CONV_FLAG1_X_MINUS_PORT, CONV_FLAG2_X_MINUS_PORT,
     CONV_FLAG1_Y_PLUS_PORT, CONV_FLAG2_Y_PLUS_PORT,
     CONV_FLAG1_Y_MINUS_PORT, CONV_FLAG2_Y_MINUS_PORT
 };
-static uint8_t s_flag_pins[] = {
+static const uint8_t s_flag_pins[] = {
     CONV_FLAG1_X_PLUS_PIN, CONV_FLAG2_X_PLUS_PIN,
     CONV_FLAG1_X_MINUS_PIN, CONV_FLAG2_X_MINUS_PIN,
     CONV_FLAG1_Y_PLUS_PIN, CONV_FLAG2_Y_PLUS_PIN,
@@ -66,8 +70,13 @@ static uint8_t s_flag_pins[] = {
 
 static void pds_reboot(void)
 {
+    uint16_t gie = __get_SR_register() & GIE;
+    __disable_interrupt();
     GPIO_setOutputLowOnPin(CONV_RUN_A_PORT, CONV_RUN_A_PIN);
     GPIO_setOutputLowOnPin(CONV_RUN_B_PORT, CONV_RUN_B_PIN);
+    if (gie) {
+        __enable_interrupt();
+    }
 }
 
 static void pds_fault(void)
@@ -77,26 +86,36 @@ static void pds_fault(void)
 
 static void pds_process(void)
 {
+    PDSConverterMonitorResponse converter;
+
     ADC12_B_startConversion(ADC12_B_BASE,
                             ADC12_B_START_AT_ADC12MEM0,
                             ADC12_B_SEQOFCHANNELS);
     while (ADC12_B_isBusy(ADC12_B_BASE)) {
     }
 
-    s_converter_data.int5vVs =
+    converter.int5vVs =
         ADC12_B_getResults(ADC12_B_BASE, ADC12_B_MEMORY_0);
-    s_converter_data.reg5vVs =
+    converter.reg5vVs =
         ADC12_B_getResults(ADC12_B_BASE, ADC12_B_MEMORY_1);
-    s_converter_data.converterA5vVs =
+    converter.converterA5vVs =
         ADC12_B_getResults(ADC12_B_BASE, ADC12_B_MEMORY_2);
-    s_converter_data.converterB5vVs =
+    converter.converterB5vVs =
         ADC12_B_getResults(ADC12_B_BASE, ADC12_B_MEMORY_3);
-    s_converter_data.temperatureSense =
+    converter.temperatureSense =
         ADC12_B_getResults(ADC12_B_BASE, ADC12_B_MEMORY_4);
+
+    uint16_t gie = __get_SR_register() & GIE;
+    __disable_interrupt();
+    s_reading_buffer = converter;
+    if (gie) {
+        __enable_interrupt();
+    }
 
     for (size_t i = 0; i < sizeof(s_flag_ports); ++i) {
         if (GPIO_getInputPinValue(s_flag_ports[i], s_flag_pins[i]) == GPIO_INPUT_PIN_HIGH) {
             pds_fault();
+            return;
         }
     }
 }
@@ -185,9 +204,7 @@ static bool on_header(const lfp_header_t *header, void *ctx)
 {
     (void)header;
     (void)ctx;
-    if (lfp_i2c_state() == I2C_SLAVE_STATE_RESPONSE) {
-        lfp_i2c_transition(I2C_SLAVE_STATE_REQUEST);
-    }
+    lfp_i2c_transition(I2C_SLAVE_STATE_REQUEST);
     return true;
 }
 
@@ -203,72 +220,88 @@ static void on_stream_error(lfp_code_t reason, void *ctx)
     (void)ctx;
 }
 
-static void send_system_status(const PDSSystemStatusRequest *request,
+static inline void send_system_status(const PDSSystemStatusRequest *request,
+                                      const asn1_lfp_decode_data_t *data)
+{
+    (void)request;
+    lfp_i2c_transition(I2C_SLAVE_STATE_PROCESSING);
+    const PDSSystemStatusResponse response = {
+        .version = PDS_FW_VERSION,
+        .uptime = s_uptime++
+    };
+    uint16_t size = ASN1_LFP_SERIALIZE(
+        data->p_header->initiator, pdsSystemId,
+        PDSSystemStatusResponse,
+        (unsigned char *)s_systemstatus_tx_buf,
+        sizeof(s_systemstatus_tx_buf),
+        response
+    );
+    lfp_i2c_set_txbuf(s_systemstatus_tx_buf, size);
+}
+
+static inline void send_health_check(const PDSHealthCheckRequest *request,
+                                     const asn1_lfp_decode_data_t *data)
+{
+    (void)request;
+    lfp_i2c_transition(I2C_SLAVE_STATE_PROCESSING);
+    s_heartbeat_received = true;
+    uint16_t size = ASN1_LFP_SERIALIZE(
+        data->p_header->initiator, pdsSystemId,
+        PDSHealthCheckResponse,
+        (unsigned char *)s_healthcheck_tx_buf,
+        sizeof(s_healthcheck_tx_buf),
+        s_health_check
+    );
+    lfp_i2c_set_txbuf(s_healthcheck_tx_buf, size);
+}
+
+static inline void send_converter_status(const PDSConverterMonitorRequest *request,
+                                         const asn1_lfp_decode_data_t *data)
+{
+    (void)request;
+    lfp_i2c_transition(I2C_SLAVE_STATE_PROCESSING);
+    s_comm_buffer = s_reading_buffer;
+    uint16_t size = ASN1_LFP_SERIALIZE(
+        data->p_header->initiator, pdsSystemId,
+        PDSConverterMonitorResponse,
+        (unsigned char *)s_converter_tx_buf,
+        sizeof(s_converter_tx_buf),
+        s_comm_buffer
+    );
+    lfp_i2c_set_txbuf(s_converter_tx_buf, size);
+}
+
+static inline void send_reboot(const PDSRebootRequest *request,
                                const asn1_lfp_decode_data_t *data)
 {
     (void)request;
     lfp_i2c_transition(I2C_SLAVE_STATE_PROCESSING);
-    // GIE -- this is technically in the i2c isr, we don't want getting stuck here to stall BMS
-    __enable_interrupt();
-    PDSSystemStatusResponse response = {.version = PDS_FW_VERSION, .uptime = s_uptime++};
-    lfp_i2c_transition(I2C_SLAVE_STATE_PROCESSING);
-    uint16_t size = ASN1_LFP_SERIALIZE(data->p_header->initiator, pdsSystemId,
-                                        PDSSystemStatusResponse, s_systemstatus_tx_buf,
-                                        sizeof(s_systemstatus_tx_buf), response);
-    __disable_interrupt();
-
-    lfp_i2c_set_txbuf(s_systemstatus_tx_buf, size);
-}
-
-static void send_health_check(const PDSHealthCheckRequest *request,
-                              const asn1_lfp_decode_data_t *data)
-{
-    (void)request;
-    lfp_i2c_transition(I2C_SLAVE_STATE_PROCESSING);
-    // GIE -- this is technically in the i2c isr, we don't want getting stuck here to stall BMS
-    __enable_interrupt();
-    s_heartbeat_received = true;
-    uint16_t size = ASN1_LFP_SERIALIZE(data->p_header->initiator, pdsSystemId,
-                                        PDSHealthCheckResponse, (unsigned char*)s_healthcheck_tx_buf,
-                                        sizeof(s_healthcheck_tx_buf), s_health_check);
-    __disable_interrupt();
-    (void)lfp_i2c_set_txbuf(s_healthcheck_tx_buf, size);
-}
-
-static void send_converter_status(const PDSConverterMonitorRequest *request,
-                                  const asn1_lfp_decode_data_t *data)
-{
-    (void)request;
-    lfp_i2c_transition(I2C_SLAVE_STATE_PROCESSING);
-    __enable_interrupt();
-    uint16_t size = ASN1_LFP_SERIALIZE(data->p_header->initiator, pdsSystemId,
-                                        PDSConverterMonitorResponse, s_converter_tx_buf,
-                                        sizeof(s_converter_tx_buf), s_converter_data);
-    __disable_interrupt();
-    lfp_i2c_set_txbuf(s_converter_tx_buf, size);
-}
-
-static void send_reboot(const PDSRebootRequest *request,
-                        const asn1_lfp_decode_data_t *data)
-{
-    (void)request;
-    PDSRebootResponse response = {.placeholder = 0};
-    __enable_interrupt();
     pds_reboot();
-    lfp_i2c_transition(I2C_SLAVE_STATE_PROCESSING);
-    uint16_t size = ASN1_LFP_SERIALIZE(data->p_header->initiator, pdsSystemId,
-                                        PDSRebootResponse, s_reboot_tx_buf,
-                                        sizeof(s_reboot_tx_buf), response);
-    __disable_interrupt();
+    const PDSRebootResponse response = { .placeholder = 0 };
+    uint16_t size = ASN1_LFP_SERIALIZE(
+        data->p_header->initiator, pdsSystemId,
+        PDSRebootResponse,
+        (unsigned char *)s_reboot_tx_buf,
+        sizeof(s_reboot_tx_buf),
+        response
+    );
     lfp_i2c_set_txbuf(s_reboot_tx_buf, size);
 }
 
 static void on_message(const lfp_header_t *header, const uint8_t *body,
                        uint16_t body_length, void *ctx)
 {
+    // If a new valid request arrives while responding to an earlier one,
+    // discard the stale response and handle the new request.
+    if (lfp_i2c_state() == I2C_SLAVE_STATE_RESPONSE) {
+        lfp_i2c_transition(I2C_SLAVE_STATE_REQUEST);
+    }
     const asn1_lfp_decode_data_t data = {
-        .p_header = header, .p_body = body, .body_length = body_length,
-        .p_ctx = ctx, .p_on_error_cb = on_decode_error
+        .p_header = header,
+        .p_body = body,
+        .body_length = body_length,
+        .p_ctx = ctx,
+        .p_on_error_cb = on_decode_error
     };
     if (ASN1_LFP_HANDLE_MSG(data, pdsSystemId, PDSSystemStatusRequest, send_system_status)) return;
     if (ASN1_LFP_HANDLE_MSG(data, pdsSystemId, PDSHealthCheckRequest, send_health_check)) return;
