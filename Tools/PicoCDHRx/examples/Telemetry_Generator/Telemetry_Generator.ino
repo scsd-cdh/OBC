@@ -51,7 +51,8 @@ static PicoBmsPowerStatus makePowerStatus() {
 }
 
 static void sendAll(uint32_t uptime) {
-    const uint16_t temperatures[8] = {25, 26, 27, 28, 29, 30, 31, 32};
+    const int32_t temperatures[8] = {25000, 26000, 27000, 28000,
+                                     29000, 30000, 31000, 32000};
 
     uint8_t hash[16];
     for (uint8_t i = 0; i < sizeof(hash); ++i) {
@@ -65,7 +66,6 @@ static void sendAll(uint32_t uptime) {
     converter.converterB5vVs = 0x1200;
     converter.temperatureSense = 0x0800;
 
-    tx.sendBmsSystemStatus(1, uptime);
     tx.sendBmsPowerStatus(makePowerStatus());
     tx.sendBmsTemperatureStatus(temperatures);
     tx.sendPdsSystemStatus(2, uptime);

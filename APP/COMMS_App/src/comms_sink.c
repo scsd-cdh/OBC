@@ -89,6 +89,7 @@ static void command_on_message(
         .p_on_error_cb = handle_decode_error,
     };
 
+    // if it is a response from CDH to a command from groundstation, put it in the message queue via handle_cdh_cmd_response() so comms_sink_send_command() can read it.
     if (ASN1_LFP_HANDLE_MSG(decode_data, cdhSystemId, CdhCommandResponse, handle_cdh_cmd_response)) {
         return;
     }

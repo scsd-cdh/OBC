@@ -21,6 +21,7 @@ extern "C" {
 
 #define PICO_CDH_BODY_BUFFER 512
 #define PICO_CDH_RX_HISTORY 64
+#define PICO_CDH_DELAY_SLOTS 4
 
 static const char *systemName(uint8_t id)
 {
@@ -47,6 +48,75 @@ static const char *directionName(lfp_direction_t direction)
     return direction == LFP_DIRECTION_RESPONSE ? "response" : "request";
 }
 
+static const char *satelliteModeName(SatelliteMode mode)
+{
+    switch (mode) {
+    case SatelliteMode_unknown:    return "unknown";
+    case SatelliteMode_boot:       return "boot";
+    case SatelliteMode_safe:       return "safe";
+    case SatelliteMode_detumble:   return "detumble";
+    case SatelliteMode_standby:    return "standby";
+    case SatelliteMode_uhfComm:    return "uhfComm";
+    case SatelliteMode_beacon:     return "beacon";
+    case SatelliteMode_imaging:    return "imaging";
+    case SatelliteMode_inference:  return "inference";
+    case SatelliteMode_laboratory: return "laboratory";
+    case SatelliteMode_sBandComm:  return "sBandComm";
+    case SatelliteMode_fault:      return "fault";
+    default:                       return "?";
+    }
+}
+
+static const char *modeReasonName(ModeChangeReason reason)
+{
+    switch (reason) {
+    case ModeChangeReason_unknown:          return "unknown";
+    case ModeChangeReason_groundCommand:    return "groundCommand";
+    case ModeChangeReason_autonomousSafe:   return "autonomousSafe";
+    case ModeChangeReason_batteryRecovered: return "batteryRecovered";
+    case ModeChangeReason_detumbleComplete: return "detumbleComplete";
+    case ModeChangeReason_commWindow:       return "commWindow";
+    case ModeChangeReason_commTimeout:      return "commTimeout";
+    case ModeChangeReason_payloadComplete:  return "payloadComplete";
+    case ModeChangeReason_fault:            return "fault";
+    default:                                return "?";
+    }
+}
+
+static const char *commandResultName(CommandResult res)
+{
+    switch (res) {
+    case CommandResult_ok:           return "ok";
+    case CommandResult_accepted:     return "accepted";
+    case CommandResult_pending:      return "pending";
+    case CommandResult_rejected:     return "rejected";
+    case CommandResult_unsupported:  return "unsupported";
+    case CommandResult_badState:     return "badState";
+    case CommandResult_unauthorized: return "unauthorized";
+    case CommandResult_timeout:      return "timeout";
+    case CommandResult_storageFull:  return "storageFull";
+    case CommandResult_busy:         return "busy";
+    case CommandResult_malformed:    return "malformed";
+    default:                         return "?";
+    }
+}
+
+static const char *commandOriginName(CommandOrigin origin)
+{
+    switch (origin) {
+    case CommandOrigin_ground: return "ground";
+    case CommandOrigin_comms:  return "comms";
+    default:                   return "?";
+    }
+}
+
+struct DelayedReply {
+    bool inUse;
+    uint32_t sendAtMs;
+    uint32_t len;
+    uint8_t buf[ASN1_LFP_SEND_BUF_SIZE(CdhCommandResponse)];
+};
+
 struct Impl {
     Stream *link;
     Print *out;
@@ -68,10 +138,29 @@ struct Impl {
     uint32_t rxBytes;
     uint32_t lastFrameMs;
 
+    /* Mock CDH state */
+    bool cdhMockMode;
+    uint32_t replyDelayMs;
+    SatelliteMode currentMode;
+    SatelliteMode previousMode;
+    ModeChangeReason reason;
+    UnixTime changedAt;
+    bool hasLastCmdId;
+    CommandIdentifier lastCmdId;
+    bool unixTimeSet;
+    uint32_t unixBaseSec;
+    uint32_t unixBaseMs;
+    DelayedReply delayed[PICO_CDH_DELAY_SLOTS];
+
     void resetStream();
     void line(const char *fmt, ...);
     void printHex(const char *label, const uint8_t *data, size_t len);
     void formatVolts(uint16_t raw, char *buf, size_t len) const;
+
+    UnixTime mockUnixNow() const;
+    void fillModeStatus(CdhModeStatus &status) const;
+    void queueOrSendReply(const CdhCommandResponse &resp);
+    void flushDelayedReplies();
 
     void onHeader(const lfp_header_t *header);
     void onMessage(const lfp_header_t *header, const uint8_t *body,
@@ -81,37 +170,213 @@ struct Impl {
     void decode(asn1_lfp_decode_data_t *data);
 
     uint32_t encodeDummy(uint8_t *buf, uint32_t len, uint32_t placeholder);
-    uint32_t encodeBmsSystemStatus(uint8_t *buf, uint32_t len, uint8_t version,
-                                   uint32_t uptime);
     uint32_t encodeBmsPowerStatus(uint8_t *buf, uint32_t len,
                                   const PicoBmsPowerStatus &status);
     uint32_t encodeBmsTemperature(uint8_t *buf, uint32_t len,
-                                  const uint16_t thermistors[8]);
+                                  const int32_t thermistors[8]);
     uint32_t encodePdsSystemStatus(uint8_t *buf, uint32_t len, uint8_t version,
                                    uint32_t uptime);
     uint32_t encodePdsHealthCheck(uint8_t *buf, uint32_t len,
                                   const uint8_t hash[16]);
     uint32_t encodePdsConverter(uint8_t *buf, uint32_t len,
                                 const PicoPdsConverterMonitor &monitor);
+    uint32_t encodeCdhCommandRequest(uint8_t *buf, uint32_t len,
+                                     const CdhCommandRequest &req);
+    uint32_t encodeCdhCommandResponse(uint8_t *buf, uint32_t len,
+                                      const CdhCommandResponse &resp);
+    uint32_t encodeCdhModeNotification(uint8_t *buf, uint32_t len,
+                                       const CdhModeNotification &notif);
 
     bool writeFrame(const uint8_t *buf, uint32_t len, const char *name);
 };
 
 /* ------------------------------------------------------------------------- */
-/* ASN.1 response handlers                                                   */
+/* ASN.1 message handlers                                                    */
 /* ------------------------------------------------------------------------- */
 
-static void handleBmsSystemStatus(BMSSystemStatusResponse *payload,
-                                  asn1_lfp_decode_data_t *data)
+static void setDetailString(CdhCommandResponse &resp, const char *text)
+{
+    if (!text) {
+        return;
+    }
+    size_t n = strlen(text);
+    if (n > sizeof(resp.detail.arr)) {
+        n = sizeof(resp.detail.arr);
+    }
+    resp.exist.detail = 1;
+    resp.detail.nCount = (int)n;
+    memcpy(resp.detail.arr, text, n);
+}
+
+static void handleCdhCommandRequest(CdhCommandRequest *payload,
+                                    asn1_lfp_decode_data_t *data)
+{
+    Impl *self = static_cast<Impl *>(data->p_ctx);
+    if (!self) {
+        return;
+    }
+
+    const CdhCommand &cmd = payload->command;
+    if (!self->quiet) {
+        switch (cmd.kind) {
+        case nop_PRESENT:
+            self->line("[CDH RX] CdhCommandRequest cmdId=%lu origin=%s t=%lu cmd=nop",
+                       (unsigned long)payload->commandId,
+                       commandOriginName(payload->origin),
+                       (unsigned long)payload->requestTime);
+            break;
+        case getMode_PRESENT:
+            self->line("[CDH RX] CdhCommandRequest cmdId=%lu origin=%s t=%lu cmd=getMode",
+                       (unsigned long)payload->commandId,
+                       commandOriginName(payload->origin),
+                       (unsigned long)payload->requestTime);
+            break;
+        case setMode_PRESENT:
+            self->line("[CDH RX] CdhCommandRequest cmdId=%lu origin=%s t=%lu cmd=setMode(%s, reason=%s)",
+                       (unsigned long)payload->commandId,
+                       commandOriginName(payload->origin),
+                       (unsigned long)payload->requestTime,
+                       satelliteModeName(cmd.u.setMode.requestedMode),
+                       modeReasonName(cmd.u.setMode.reason));
+            break;
+        case setTime_PRESENT:
+            self->line("[CDH RX] CdhCommandRequest cmdId=%lu origin=%s t=%lu cmd=setTime(%lu)",
+                       (unsigned long)payload->commandId,
+                       commandOriginName(payload->origin),
+                       (unsigned long)payload->requestTime,
+                       (unsigned long)cmd.u.setTime);
+            break;
+        case updateTle_PRESENT:
+            self->line("[CDH RX] CdhCommandRequest cmdId=%lu origin=%s t=%lu cmd=updateTle(norad=%lu epoch=%lu)",
+                       (unsigned long)payload->commandId,
+                       commandOriginName(payload->origin),
+                       (unsigned long)payload->requestTime,
+                       (unsigned long)cmd.u.updateTle.noradId,
+                       (unsigned long)cmd.u.updateTle.epochUnixSeconds);
+            break;
+        case rebootSystem_PRESENT:
+            self->line("[CDH RX] CdhCommandRequest cmdId=%lu origin=%s t=%lu cmd=rebootSystem(target=%u token=0x%08lX)",
+                       (unsigned long)payload->commandId,
+                       commandOriginName(payload->origin),
+                       (unsigned long)payload->requestTime,
+                       (unsigned)cmd.u.rebootSystem.targetSystem,
+                       (unsigned long)cmd.u.rebootSystem.confirmToken);
+            break;
+        default:
+            self->line("[CDH RX] CdhCommandRequest cmdId=%lu kind=%d",
+                       (unsigned long)payload->commandId, (int)cmd.kind);
+            break;
+        }
+    }
+
+    if (!self->cdhMockMode) {
+        return;
+    }
+
+    CdhCommandResponse resp;
+    CdhCommandResponse_Initialize(&resp);
+    resp.commandId = payload->commandId;
+
+    switch (cmd.kind) {
+    case nop_PRESENT:
+        resp.result = CommandResult_ok;
+        setDetailString(resp, "mock cdh nop ok");
+        break;
+
+    case getMode_PRESENT:
+        resp.result = CommandResult_ok;
+        resp.exist.modeStatus = 1;
+        self->fillModeStatus(resp.modeStatus);
+        break;
+
+    case setMode_PRESENT:
+        self->previousMode = self->currentMode;
+        self->currentMode = cmd.u.setMode.requestedMode;
+        self->reason = cmd.u.setMode.reason;
+        self->changedAt = self->mockUnixNow();
+        self->hasLastCmdId = true;
+        self->lastCmdId = payload->commandId;
+
+        resp.result = CommandResult_ok;
+        resp.exist.modeStatus = 1;
+        self->fillModeStatus(resp.modeStatus);
+        setDetailString(resp, "mode updated");
+        break;
+
+    case setTime_PRESENT:
+        self->unixTimeSet = (cmd.u.setTime != 0);
+        self->unixBaseSec = cmd.u.setTime;
+        self->unixBaseMs = millis();
+        resp.result = CommandResult_ok;
+        setDetailString(resp, "time updated");
+        break;
+
+    case updateTle_PRESENT:
+        resp.result = CommandResult_ok;
+        setDetailString(resp, "tle updated");
+        break;
+
+    case rebootSystem_PRESENT:
+        resp.result = CommandResult_accepted;
+        setDetailString(resp, "reboot simulated");
+        break;
+
+    default:
+        resp.result = CommandResult_unsupported;
+        setDetailString(resp, "unsupported cmd");
+        break;
+    }
+
+    self->queueOrSendReply(resp);
+}
+
+static void handleCdhCommandResponse(CdhCommandResponse *payload,
+                                     asn1_lfp_decode_data_t *data)
 {
     Impl *self = static_cast<Impl *>(data->p_ctx);
     if (!self || self->quiet) {
         return;
     }
-    self->line("[BMS] BMSSystemStatusResponse: version=%u uptime=0x%lX (%lu)",
-               (unsigned)payload->version,
-               (unsigned long)payload->uptime,
-               (unsigned long)payload->uptime);
+
+    if (payload->exist.modeStatus) {
+        self->line("[CDH] CdhCommandResponse cmdId=%lu result=%s mode=%s prev=%s uptime=%lus",
+                   (unsigned long)payload->commandId,
+                   commandResultName(payload->result),
+                   satelliteModeName(payload->modeStatus.currentMode),
+                   satelliteModeName(payload->modeStatus.previousMode),
+                   (unsigned long)payload->modeStatus.cdhUptimeSeconds);
+    } else {
+        self->line("[CDH] CdhCommandResponse cmdId=%lu result=%s detailLen=%d",
+                   (unsigned long)payload->commandId,
+                   commandResultName(payload->result),
+                   payload->exist.detail ? payload->detail.nCount : 0);
+    }
+}
+
+static void handleCdhModeNotification(CdhModeNotification *payload,
+                                      asn1_lfp_decode_data_t *data)
+{
+    Impl *self = static_cast<Impl *>(data->p_ctx);
+    if (!self || self->quiet) {
+        return;
+    }
+    self->line("[CDH] CdhModeNotification mode=%s prev=%s reason=%s uptime=%lus valid=%u",
+               satelliteModeName(payload->status.currentMode),
+               satelliteModeName(payload->status.previousMode),
+               modeReasonName(payload->status.reason),
+               (unsigned long)payload->status.cdhUptimeSeconds,
+               (unsigned)payload->status.valid);
+}
+
+static void handleCdhModeNotificationAck(CdhModeNotificationAck *payload,
+                                         asn1_lfp_decode_data_t *data)
+{
+    Impl *self = static_cast<Impl *>(data->p_ctx);
+    if (!self || self->quiet) {
+        return;
+    }
+    self->line("[COMMS] CdhModeNotificationAck acknowledgedMode=%s",
+               satelliteModeName(payload->acknowledgedMode));
 }
 
 static void handleBmsPowerStatus(BMSPowerStatusResponse *payload,
@@ -154,12 +419,12 @@ static void handleBmsTemperature(BMSTemperatureStatusResponse *payload,
     if (!self || self->quiet) {
         return;
     }
-    self->line("[BMS] BMSTemperatureStatusResponse: T1=%u T2=%u T3=%u T4=%u "
-               "T5=%u T6=%u T7=%u T8=%u",
-               payload->thermistors.arr[0], payload->thermistors.arr[1],
-               payload->thermistors.arr[2], payload->thermistors.arr[3],
-               payload->thermistors.arr[4], payload->thermistors.arr[5],
-               payload->thermistors.arr[6], payload->thermistors.arr[7]);
+    self->line("[BMS] BMSTemperatureStatusResponse (mC): T1=%ld T2=%ld T3=%ld T4=%ld "
+               "T5=%ld T6=%ld T7=%ld T8=%ld",
+               (long)payload->thermistors.arr[0], (long)payload->thermistors.arr[1],
+               (long)payload->thermistors.arr[2], (long)payload->thermistors.arr[3],
+               (long)payload->thermistors.arr[4], (long)payload->thermistors.arr[5],
+               (long)payload->thermistors.arr[6], (long)payload->thermistors.arr[7]);
 }
 
 static void handlePdsSystemStatus(PDSSystemStatusResponse *payload,
@@ -210,7 +475,10 @@ static void handlePdsConverter(PDSConverterMonitorResponse *payload,
 }
 
 #define ASN1_RESPONSE_MESSAGES(X)                                              \
-    X(bmsSystemId, BMSSystemStatusResponse, handleBmsSystemStatus)             \
+    X(cdhSystemId, CdhCommandRequest, handleCdhCommandRequest)                 \
+    X(cdhSystemId, CdhCommandResponse, handleCdhCommandResponse)               \
+    X(commsSystemId, CdhModeNotification, handleCdhModeNotification)           \
+    X(commsSystemId, CdhModeNotificationAck, handleCdhModeNotificationAck)     \
     X(bmsSystemId, BMSPowerStatusResponse, handleBmsPowerStatus)               \
     X(bmsSystemId, BMSTemperatureStatusResponse, handleBmsTemperature)         \
     X(pdsSystemId, PDSSystemStatusResponse, handlePdsSystemStatus)             \
@@ -311,6 +579,72 @@ void Impl::formatVolts(uint16_t raw, char *buf, size_t len) const
              (unsigned long)(mv / 1000u), (unsigned long)(mv % 1000u));
 }
 
+UnixTime Impl::mockUnixNow() const
+{
+    if (!unixTimeSet) {
+        return 0;
+    }
+    return unixBaseSec + ((millis() - unixBaseMs) / 1000u);
+}
+
+void Impl::fillModeStatus(CdhModeStatus &status) const
+{
+    CdhModeStatus_Initialize(&status);
+    status.currentMode = currentMode;
+    status.previousMode = previousMode;
+    status.reason = reason;
+    status.changedAt = changedAt;
+    status.cdhUptimeSeconds = millis() / 1000u;
+    status.valid = true;
+    if (hasLastCmdId) {
+        status.exist.commandId = 1;
+        status.commandId = lastCmdId;
+    }
+}
+
+void Impl::queueOrSendReply(const CdhCommandResponse &resp)
+{
+    uint8_t buf[ASN1_LFP_SEND_BUF_SIZE(CdhCommandResponse)];
+    const uint32_t len = encodeCdhCommandResponse(buf, sizeof(buf), resp);
+    if (len == 0) {
+        line("[CDH TX] Failed to encode CdhCommandResponse (asn1=%d lfp=%d)",
+             ASN1_LFP_ERROR_CODE.asn1, ASN1_LFP_ERROR_CODE.lfp);
+        return;
+    }
+
+    if (replyDelayMs == 0) {
+        writeFrame(buf, len, "CdhCommandResponse");
+        return;
+    }
+
+    for (int i = 0; i < PICO_CDH_DELAY_SLOTS; ++i) {
+        if (!delayed[i].inUse) {
+            delayed[i].inUse = true;
+            delayed[i].sendAtMs = millis() + replyDelayMs;
+            delayed[i].len = len;
+            memcpy(delayed[i].buf, buf, len);
+            line("[CDH TX] Queued CdhCommandResponse cmdId=%lu (delay=%lums)",
+                 (unsigned long)resp.commandId, (unsigned long)replyDelayMs);
+            return;
+        }
+    }
+
+    line("[CDH TX] Delay queue full, sending CdhCommandResponse immediately");
+    writeFrame(buf, len, "CdhCommandResponse");
+}
+
+void Impl::flushDelayedReplies()
+{
+    const uint32_t now = millis();
+    for (int i = 0; i < PICO_CDH_DELAY_SLOTS; ++i) {
+        if (delayed[i].inUse && (int32_t)(now - delayed[i].sendAtMs) >= 0) {
+            delayed[i].inUse = false;
+            writeFrame(delayed[i].buf, delayed[i].len,
+                       "CdhCommandResponse (delayed)");
+        }
+    }
+}
+
 void Impl::onHeader(const lfp_header_t *header)
 {
     if (!verbose) {
@@ -350,14 +684,14 @@ void Impl::onMessage(const lfp_header_t *header, const uint8_t *bodyBytes,
     decode(&data);
 }
 
-void Impl::onLfpError(lfp_code_t reason)
+void Impl::onLfpError(lfp_code_t reasonCode)
 {
     errorCount++;
     if (quiet) {
         return;
     }
 
-    line("[ERR] LFP stream error %ld", (long)reason);
+    line("[ERR] LFP stream error %ld", (long)reasonCode);
 
     uint8_t tail[PICO_CDH_RX_HISTORY];
     for (size_t i = 0; i < historyCount; ++i) {
@@ -380,6 +714,8 @@ void Impl::onAsn1Error(int code, const asn1_lfp_decode_data_t *data)
 
     if (data->p_header->target == cdhSystemId) {
         snprintf(target, sizeof(target), "CDH(%d)", data->p_header->target);
+    } else if (data->p_header->target == commsSystemId) {
+        snprintf(target, sizeof(target), "COMMS(%d)", data->p_header->target);
     } else if (data->p_header->target == bmsSystemId) {
         snprintf(target, sizeof(target), "BMS(%d)", data->p_header->target);
     } else if (data->p_header->target == pdsSystemId) {
@@ -401,9 +737,11 @@ void Impl::decode(asn1_lfp_decode_data_t *data)
     ASN1_RESPONSE_MESSAGES(TRY_ASN1_MESSAGE)
 
     if (verbose && !quiet) {
-        line("[RX] No ASN.1 handler for target=%u endpoint=0x%02X len=%u",
+        line("[RX] No ASN.1 handler for target=%u endpoint=0x%02X dir=%u len=%u",
              (unsigned)data->p_header->target,
-             (unsigned)data->p_header->endpoint, (unsigned)data->body_length);
+             (unsigned)data->p_header->endpoint,
+             (unsigned)data->p_header->direction,
+             (unsigned)data->body_length);
         printHex("[RX] body", data->p_body, data->body_length);
     }
 }
@@ -421,17 +759,6 @@ uint32_t Impl::encodeDummy(uint8_t *buf, uint32_t len, uint32_t placeholder)
     /* Same direction as CDH_Rx/src/main.c: COMMS -> CDH request. */
     return ASN1_LFP_SERIALIZE((uint8_t)commsSystemId, (uint8_t)cdhSystemId,
                               COMMSDummyRequest, buf, len, msg);
-}
-
-uint32_t Impl::encodeBmsSystemStatus(uint8_t *buf, uint32_t len,
-                                     uint8_t version, uint32_t uptime)
-{
-    BMSSystemStatusResponse msg;
-    memset(&msg, 0, sizeof(msg));
-    msg.version = version;
-    msg.uptime = uptime;
-    return ASN1_LFP_SERIALIZE((uint8_t)bmsSystemId, (uint8_t)cdhSystemId,
-                              BMSSystemStatusResponse, buf, len, msg);
 }
 
 uint32_t Impl::encodeBmsPowerStatus(uint8_t *buf, uint32_t len,
@@ -461,7 +788,7 @@ uint32_t Impl::encodeBmsPowerStatus(uint8_t *buf, uint32_t len,
 }
 
 uint32_t Impl::encodeBmsTemperature(uint8_t *buf, uint32_t len,
-                                    const uint16_t thermistors[8])
+                                    const int32_t thermistors[8])
 {
     BMSTemperatureStatusResponse msg;
     memset(&msg, 0, sizeof(msg));
@@ -509,6 +836,29 @@ uint32_t Impl::encodePdsConverter(uint8_t *buf, uint32_t len,
                               PDSConverterMonitorResponse, buf, len, msg);
 }
 
+uint32_t Impl::encodeCdhCommandRequest(uint8_t *buf, uint32_t len,
+                                       const CdhCommandRequest &req)
+{
+    return ASN1_LFP_SERIALIZE((uint8_t)commsSystemId, (uint8_t)cdhSystemId,
+                              CdhCommandRequest, buf, len, req);
+}
+
+uint32_t Impl::encodeCdhCommandResponse(uint8_t *buf, uint32_t len,
+                                        const CdhCommandResponse &resp)
+{
+    /* Transaction initiator = COMMS, target = CDH, odd lfpId => dir 1 (response). */
+    return ASN1_LFP_SERIALIZE((uint8_t)commsSystemId, (uint8_t)cdhSystemId,
+                              CdhCommandResponse, buf, len, resp);
+}
+
+uint32_t Impl::encodeCdhModeNotification(uint8_t *buf, uint32_t len,
+                                         const CdhModeNotification &notif)
+{
+    /* Unsolicited push: initiator = CDH, target = COMMS, even lfpId => dir 0. */
+    return ASN1_LFP_SERIALIZE((uint8_t)cdhSystemId, (uint8_t)commsSystemId,
+                              CdhModeNotification, buf, len, notif);
+}
+
 bool Impl::writeFrame(const uint8_t *buf, uint32_t len, const char *name)
 {
     if (len == 0) {
@@ -550,6 +900,20 @@ PicoCDHRx::PicoCDHRx()
     self->errorCount = 0;
     self->rxBytes = 0;
     self->lastFrameMs = 0;
+
+    self->cdhMockMode = false;
+    self->replyDelayMs = 0;
+    self->currentMode = SatelliteMode_standby;
+    self->previousMode = SatelliteMode_boot;
+    self->reason = ModeChangeReason_unknown;
+    self->changedAt = 0;
+    self->hasLastCmdId = false;
+    self->lastCmdId = 0;
+    self->unixTimeSet = false;
+    self->unixBaseSec = 0;
+    self->unixBaseMs = 0;
+    memset(self->delayed, 0, sizeof(self->delayed));
+
     self->resetStream();
 }
 
@@ -572,6 +936,7 @@ bool PicoCDHRx::begin(Stream &link, Print &out)
     self->errorCount = 0;
     self->rxBytes = 0;
     self->lastFrameMs = 0;
+    memset(self->delayed, 0, sizeof(self->delayed));
     self->resetStream();
     return true;
 }
@@ -594,6 +959,8 @@ void PicoCDHRx::poll()
         return;
     }
 
+    self->flushDelayedReplies();
+
     /* Bound the work per call so a busy link cannot starve loop() forever. */
     for (int i = 0; i < 256 && self->link->available() > 0; ++i) {
         const int value = self->link->read();
@@ -602,6 +969,8 @@ void PicoCDHRx::poll()
         }
         feedByte((uint8_t)value);
     }
+
+    self->flushDelayedReplies();
 }
 
 void PicoCDHRx::feed(const uint8_t *data, size_t len)
@@ -642,18 +1011,6 @@ bool PicoCDHRx::sendDummyRequest(uint32_t placeholder)
     return self->writeFrame(buf, len, "COMMS dummy request");
 }
 
-bool PicoCDHRx::sendBmsSystemStatus(uint8_t version, uint32_t uptime)
-{
-    Impl *self = static_cast<Impl *>(impl_);
-    if (!self) {
-        return false;
-    }
-    uint8_t buf[ASN1_LFP_SEND_BUF_SIZE(BMSSystemStatusResponse)];
-    const uint32_t len =
-        self->encodeBmsSystemStatus(buf, sizeof(buf), version, uptime);
-    return self->writeFrame(buf, len, "BMS system status");
-}
-
 bool PicoCDHRx::sendBmsPowerStatus(const PicoBmsPowerStatus &status)
 {
     Impl *self = static_cast<Impl *>(impl_);
@@ -665,7 +1022,7 @@ bool PicoCDHRx::sendBmsPowerStatus(const PicoBmsPowerStatus &status)
     return self->writeFrame(buf, len, "BMS power status");
 }
 
-bool PicoCDHRx::sendBmsTemperatureStatus(const uint16_t thermistors[8])
+bool PicoCDHRx::sendBmsTemperatureStatus(const int32_t thermistors[8])
 {
     Impl *self = static_cast<Impl *>(impl_);
     if (!self || !thermistors) {
@@ -709,6 +1066,68 @@ bool PicoCDHRx::sendPdsConverterMonitor(const PicoPdsConverterMonitor &monitor)
     uint8_t buf[ASN1_LFP_SEND_BUF_SIZE(PDSConverterMonitorResponse)];
     const uint32_t len = self->encodePdsConverter(buf, sizeof(buf), monitor);
     return self->writeFrame(buf, len, "PDS converter monitor");
+}
+
+void PicoCDHRx::setCdhMockMode(bool enabled)
+{
+    Impl *self = static_cast<Impl *>(impl_);
+    if (self) {
+        self->cdhMockMode = enabled;
+    }
+}
+
+bool PicoCDHRx::cdhMockMode() const
+{
+    const Impl *self = static_cast<const Impl *>(impl_);
+    return self ? self->cdhMockMode : false;
+}
+
+void PicoCDHRx::setReplyDelayMs(uint32_t delayMs)
+{
+    Impl *self = static_cast<Impl *>(impl_);
+    if (self) {
+        self->replyDelayMs = delayMs;
+    }
+}
+
+uint32_t PicoCDHRx::replyDelayMs() const
+{
+    const Impl *self = static_cast<const Impl *>(impl_);
+    return self ? self->replyDelayMs : 0;
+}
+
+bool PicoCDHRx::sendCdhModeNotification()
+{
+    Impl *self = static_cast<Impl *>(impl_);
+    if (!self) {
+        return false;
+    }
+
+    CdhModeNotification notif;
+    CdhModeNotification_Initialize(&notif);
+    self->fillModeStatus(notif.status);
+
+    uint8_t buf[ASN1_LFP_SEND_BUF_SIZE(CdhModeNotification)];
+    const uint32_t len = self->encodeCdhModeNotification(buf, sizeof(buf), notif);
+    return self->writeFrame(buf, len, "CdhModeNotification");
+}
+
+void PicoCDHRx::printCdhState()
+{
+    Impl *self = static_cast<Impl *>(impl_);
+    if (!self) {
+        return;
+    }
+    self->line("[CDH STATE] mode=%s prev=%s reason=%s uptime=%lus unix=%lu delay=%lums frames=%lu err=%lu rxBytes=%lu",
+               satelliteModeName(self->currentMode),
+               satelliteModeName(self->previousMode),
+               modeReasonName(self->reason),
+               (unsigned long)(millis() / 1000u),
+               (unsigned long)self->mockUnixNow(),
+               (unsigned long)self->replyDelayMs,
+               (unsigned long)self->frames,
+               (unsigned long)self->errorCount,
+               (unsigned long)self->rxBytes);
 }
 
 void PicoCDHRx::setVerbose(bool enabled)
@@ -771,12 +1190,14 @@ bool PicoCDHRx::selfTest(Print &out)
     }
 
     const bool previousQuiet = self->quiet;
+    const bool previousMock = self->cdhMockMode;
     const uint32_t frames0 = self->frames;
     const uint32_t errors0 = self->errorCount;
     const uint32_t bytes0 = self->rxBytes;
     const uint32_t last0 = self->lastFrameMs;
 
     self->quiet = true;
+    self->cdhMockMode = false;
     self->frames = 0;
     self->errorCount = 0;
     self->rxBytes = 0;
@@ -811,9 +1232,6 @@ bool PicoCDHRx::selfTest(Print &out)
     out.println();
     out.println("PicoCDHRx self-test: encode -> LFP stream -> ASN.1 decode");
 
-    uint32_t len = self->encodeBmsSystemStatus(buf, sizeof(buf), 1, 0x12345678);
-    runFrame("BMS system status", len);
-
     PicoBmsPowerStatus power;
     memset(&power, 0, sizeof(power));
     power.batteryPack1.cellA.voltage = 0x1000;
@@ -829,11 +1247,11 @@ bool PicoCDHRx::selfTest(Print &out)
     power.batteryPack1.overcurrent = true;
     power.batteryPack2.cellB.undervoltage = true;
 
-    len = self->encodeBmsPowerStatus(buf, sizeof(buf), power);
+    uint32_t len = self->encodeBmsPowerStatus(buf, sizeof(buf), power);
     runFrame("BMS power status", len);
 
-    const uint16_t temperatures[8] = {101, 102, 103, 104,
-                                      105, 106, 107, 108};
+    const int32_t temperatures[8] = {25000, 26000, 27000, 28000,
+                                     29000, 30000, 31000, 32000};
     len = self->encodeBmsTemperature(buf, sizeof(buf), temperatures);
     runFrame("BMS temperature status", len);
 
@@ -856,12 +1274,39 @@ bool PicoCDHRx::selfTest(Print &out)
     len = self->encodePdsConverter(buf, sizeof(buf), converter);
     runFrame("PDS converter monitor", len);
 
-    /* COMMS requests have no ASN.1 decoder here; this proves framing only. */
+    CdhCommandRequest cdhReq;
+    CdhCommandRequest_Initialize(&cdhReq);
+    cdhReq.commandId = 42;
+    cdhReq.origin = CommandOrigin_ground;
+    cdhReq.requestTime = 1700000000;
+    cdhReq.command.kind = setMode_PRESENT;
+    cdhReq.command.u.setMode.requestedMode = SatelliteMode_uhfComm;
+    cdhReq.command.u.setMode.reason = ModeChangeReason_groundCommand;
+    len = self->encodeCdhCommandRequest(buf, sizeof(buf), cdhReq);
+    runFrame("CDH command request", len);
+
+    CdhCommandResponse cdhResp;
+    CdhCommandResponse_Initialize(&cdhResp);
+    cdhResp.commandId = 42;
+    cdhResp.result = CommandResult_ok;
+    cdhResp.exist.modeStatus = 1;
+    self->fillModeStatus(cdhResp.modeStatus);
+    setDetailString(cdhResp, "ok");
+    len = self->encodeCdhCommandResponse(buf, sizeof(buf), cdhResp);
+    runFrame("CDH command response", len);
+
+    CdhModeNotification notif;
+    CdhModeNotification_Initialize(&notif);
+    self->fillModeStatus(notif.status);
+    len = self->encodeCdhModeNotification(buf, sizeof(buf), notif);
+    runFrame("CDH mode notification", len);
+
+    /* COMMS dummy requests have no ASN.1 decoder here; this proves framing only. */
     len = self->encodeDummy(buf, sizeof(buf), 0xDEADBEEF);
     runFrame("COMMS dummy request (framing)", len);
 
     /* Corrupt the final CRC byte and make sure the parser rejects the frame. */
-    len = self->encodeBmsSystemStatus(buf, sizeof(buf), 1, 1);
+    len = self->encodePdsSystemStatus(buf, sizeof(buf), 1, 1);
     if (len > 0) {
         buf[len - 1] ^= 0x5A;
         const uint32_t e0 = self->errorCount;
@@ -881,6 +1326,7 @@ bool PicoCDHRx::selfTest(Print &out)
     self->errorCount = errors0;
     self->rxBytes = bytes0;
     self->lastFrameMs = last0;
+    self->cdhMockMode = previousMock;
     self->quiet = previousQuiet;
     self->resetStream();
 

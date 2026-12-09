@@ -60,7 +60,7 @@ public:
     bool begin(Stream &link, Print &out);
     void end();
 
-    /** Drain bytes currently available on the link and feed the LFP parser. */
+    /** Drain bytes currently available on the link, feed the LFP parser, and flush delayed replies. */
     void poll();
 
     /** Feed bytes directly.  Useful for unit tests and internal loopback. */
@@ -75,12 +75,38 @@ public:
     /** Send the same COMMSDummyRequest that CDH_Rx/src/main.c sends. */
     bool sendDummyRequest(uint32_t placeholder = 0xDEADBEEF);
 
-    bool sendBmsSystemStatus(uint8_t version, uint32_t uptime);
     bool sendBmsPowerStatus(const PicoBmsPowerStatus &status);
-    bool sendBmsTemperatureStatus(const uint16_t thermistors[8]);
+    bool sendBmsTemperatureStatus(const int32_t thermistors[8]);
     bool sendPdsSystemStatus(uint8_t version, uint32_t uptime);
     bool sendPdsHealthCheck(const uint8_t hash[16]);
     bool sendPdsConverterMonitor(const PicoPdsConverterMonitor &monitor);
+
+    /*
+     * Mock CDH responder mode (for pretending to be CDH when connected to
+     * a SAMV71 running COMMS_App over UART2).
+     */
+
+    /**
+     * When enabled, incoming CdhCommandRequest frames automatically update
+     * mock CDH state and transmit a matching CdhCommandResponse over the link.
+     * Default: disabled.
+     */
+    void setCdhMockMode(bool enabled);
+    bool cdhMockMode() const;
+
+    /**
+     * Optional non-blocking artificial delay (ms) before transmitting each
+     * CdhCommandResponse in mock CDH mode. Useful for testing COMMS timeouts
+     * and stale-reply filtering (e.g. 1500 ms vs COMMS 1000 ms timeout).
+     */
+    void setReplyDelayMs(uint32_t delayMs);
+    uint32_t replyDelayMs() const;
+
+    /** Send an unsolicited CdhModeNotification (CDH -> COMMS) with current mock state. */
+    bool sendCdhModeNotification();
+
+    /** Print current mock CDH state (mode, uptime, Unix clock, counters) to @p out. */
+    void printCdhState();
 
     /** Enable/disable header and transmit logging (default: enabled). */
     void setVerbose(bool enabled);

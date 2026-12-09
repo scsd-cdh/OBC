@@ -15,18 +15,18 @@ extern "C" {
 typedef uint16_t PDSADCValue;
 
 
-#define ERR_PDSADCVALUE		196  /*(0..65535)*/
+#define ERR_PDSADCVALUE		176  /*(0..65535)*/
 flag PDSADCValue_IsConstraintValid(const PDSADCValue* pVal, int* pErrCode);
 
 void PDSADCValue_Initialize(PDSADCValue* pVal);
 
-#define ERR_UPER_ENCODE_PDSADCVALUE		197  /**/
+#define ERR_UPER_ENCODE_PDSADCVALUE		177  /**/
 #define PDSADCValue_REQUIRED_BYTES_FOR_ENCODING       2
 #define PDSADCValue_REQUIRED_BITS_FOR_ENCODING        16
 
 flag PDSADCValue_Encode(const PDSADCValue* pVal, BitStream* pBitStrm, int* pErrCode, flag bCheckConstraints);
 
-#define ERR_UPER_DECODE_PDSADCVALUE		198  /**/
+#define ERR_UPER_DECODE_PDSADCVALUE		178  /**/
 flag PDSADCValue_Decode(PDSADCValue* pVal, BitStream* pBitStrm, int* pErrCode);
 /*-- PDSConverterMonitorResponse --------------------------------------------*/
 typedef struct {
@@ -38,33 +38,33 @@ typedef struct {
 
 } PDSConverterMonitorResponse;
 
-#define ERR_PDSCONVERTERMONITORRESPONSE		251  /**/
-#define ERR_PDSCONVERTERMONITORRESPONSE_INT5VVS_2		206  /**/
-#define ERR_PDSCONVERTERMONITORRESPONSE_REG5VVS_2		216  /**/
-#define ERR_PDSCONVERTERMONITORRESPONSE_CONVERTERA5VVS_2		226  /**/
-#define ERR_PDSCONVERTERMONITORRESPONSE_CONVERTERB5VVS_2		236  /**/
-#define ERR_PDSCONVERTERMONITORRESPONSE_TEMPERATURESENSE_2		246  /**/
+#define ERR_PDSCONVERTERMONITORRESPONSE		231  /**/
+#define ERR_PDSCONVERTERMONITORRESPONSE_INT5VVS_2		186  /**/
+#define ERR_PDSCONVERTERMONITORRESPONSE_REG5VVS_2		196  /**/
+#define ERR_PDSCONVERTERMONITORRESPONSE_CONVERTERA5VVS_2		206  /**/
+#define ERR_PDSCONVERTERMONITORRESPONSE_CONVERTERB5VVS_2		216  /**/
+#define ERR_PDSCONVERTERMONITORRESPONSE_TEMPERATURESENSE_2		226  /**/
 flag PDSConverterMonitorResponse_IsConstraintValid(const PDSConverterMonitorResponse* pVal, int* pErrCode);
 
 void PDSConverterMonitorResponse_Initialize(PDSConverterMonitorResponse* pVal);
 
-#define ERR_UPER_ENCODE_PDSCONVERTERMONITORRESPONSE		252  /**/
-#define ERR_UPER_ENCODE_PDSCONVERTERMONITORRESPONSE_INT5VVS_2		207  /**/
-#define ERR_UPER_ENCODE_PDSCONVERTERMONITORRESPONSE_REG5VVS_2		217  /**/
-#define ERR_UPER_ENCODE_PDSCONVERTERMONITORRESPONSE_CONVERTERA5VVS_2		227  /**/
-#define ERR_UPER_ENCODE_PDSCONVERTERMONITORRESPONSE_CONVERTERB5VVS_2		237  /**/
-#define ERR_UPER_ENCODE_PDSCONVERTERMONITORRESPONSE_TEMPERATURESENSE_2		247  /**/
+#define ERR_UPER_ENCODE_PDSCONVERTERMONITORRESPONSE		232  /**/
+#define ERR_UPER_ENCODE_PDSCONVERTERMONITORRESPONSE_INT5VVS_2		187  /**/
+#define ERR_UPER_ENCODE_PDSCONVERTERMONITORRESPONSE_REG5VVS_2		197  /**/
+#define ERR_UPER_ENCODE_PDSCONVERTERMONITORRESPONSE_CONVERTERA5VVS_2		207  /**/
+#define ERR_UPER_ENCODE_PDSCONVERTERMONITORRESPONSE_CONVERTERB5VVS_2		217  /**/
+#define ERR_UPER_ENCODE_PDSCONVERTERMONITORRESPONSE_TEMPERATURESENSE_2		227  /**/
 #define PDSConverterMonitorResponse_REQUIRED_BYTES_FOR_ENCODING       10
 #define PDSConverterMonitorResponse_REQUIRED_BITS_FOR_ENCODING        80
 
 flag PDSConverterMonitorResponse_Encode(const PDSConverterMonitorResponse* pVal, BitStream* pBitStrm, int* pErrCode, flag bCheckConstraints);
 
-#define ERR_UPER_DECODE_PDSCONVERTERMONITORRESPONSE		253  /**/
-#define ERR_UPER_DECODE_PDSCONVERTERMONITORRESPONSE_INT5VVS_2		208  /**/
-#define ERR_UPER_DECODE_PDSCONVERTERMONITORRESPONSE_REG5VVS_2		218  /**/
-#define ERR_UPER_DECODE_PDSCONVERTERMONITORRESPONSE_CONVERTERA5VVS_2		228  /**/
-#define ERR_UPER_DECODE_PDSCONVERTERMONITORRESPONSE_CONVERTERB5VVS_2		238  /**/
-#define ERR_UPER_DECODE_PDSCONVERTERMONITORRESPONSE_TEMPERATURESENSE_2		248  /**/
+#define ERR_UPER_DECODE_PDSCONVERTERMONITORRESPONSE		233  /**/
+#define ERR_UPER_DECODE_PDSCONVERTERMONITORRESPONSE_INT5VVS_2		188  /**/
+#define ERR_UPER_DECODE_PDSCONVERTERMONITORRESPONSE_REG5VVS_2		198  /**/
+#define ERR_UPER_DECODE_PDSCONVERTERMONITORRESPONSE_CONVERTERA5VVS_2		208  /**/
+#define ERR_UPER_DECODE_PDSCONVERTERMONITORRESPONSE_CONVERTERB5VVS_2		218  /**/
+#define ERR_UPER_DECODE_PDSCONVERTERMONITORRESPONSE_TEMPERATURESENSE_2		228  /**/
 flag PDSConverterMonitorResponse_Decode(PDSConverterMonitorResponse* pVal, BitStream* pBitStrm, int* pErrCode);
 /*-- PDSSystemStatusRequest --------------------------------------------*/
 typedef uint8_t PDSSystemStatusRequest_placeholder;
@@ -74,24 +74,24 @@ typedef struct {
 
 } PDSSystemStatusRequest;
 
-#define ERR_PDSSYSTEMSTATUSREQUEST_PLACEHOLDER		256  /*(0)*/
+#define ERR_PDSSYSTEMSTATUSREQUEST_PLACEHOLDER		236  /*(0)*/
 flag PDSSystemStatusRequest_placeholder_IsConstraintValid(const PDSSystemStatusRequest_placeholder* pVal, int* pErrCode);
 
-#define ERR_PDSSYSTEMSTATUSREQUEST		261  /**/
+#define ERR_PDSSYSTEMSTATUSREQUEST		241  /**/
 flag PDSSystemStatusRequest_IsConstraintValid(const PDSSystemStatusRequest* pVal, int* pErrCode);
 
 void PDSSystemStatusRequest_placeholder_Initialize(PDSSystemStatusRequest_placeholder* pVal);
 void PDSSystemStatusRequest_Initialize(PDSSystemStatusRequest* pVal);
 
-#define ERR_UPER_ENCODE_PDSSYSTEMSTATUSREQUEST		262  /**/
-#define ERR_UPER_ENCODE_PDSSYSTEMSTATUSREQUEST_PLACEHOLDER		257  /**/
+#define ERR_UPER_ENCODE_PDSSYSTEMSTATUSREQUEST		242  /**/
+#define ERR_UPER_ENCODE_PDSSYSTEMSTATUSREQUEST_PLACEHOLDER		237  /**/
 #define PDSSystemStatusRequest_REQUIRED_BYTES_FOR_ENCODING       0
 #define PDSSystemStatusRequest_REQUIRED_BITS_FOR_ENCODING        0
 
 flag PDSSystemStatusRequest_Encode(const PDSSystemStatusRequest* pVal, BitStream* pBitStrm, int* pErrCode, flag bCheckConstraints);
 
-#define ERR_UPER_DECODE_PDSSYSTEMSTATUSREQUEST		263  /**/
-#define ERR_UPER_DECODE_PDSSYSTEMSTATUSREQUEST_PLACEHOLDER		258  /**/
+#define ERR_UPER_DECODE_PDSSYSTEMSTATUSREQUEST		243  /**/
+#define ERR_UPER_DECODE_PDSSYSTEMSTATUSREQUEST_PLACEHOLDER		238  /**/
 flag PDSSystemStatusRequest_Decode(PDSSystemStatusRequest* pVal, BitStream* pBitStrm, int* pErrCode);
 /*-- PDSSystemStatusResponse --------------------------------------------*/
 typedef uint8_t PDSSystemStatusResponse_version;
@@ -104,30 +104,30 @@ typedef struct {
 
 } PDSSystemStatusResponse;
 
-#define ERR_PDSSYSTEMSTATUSRESPONSE_VERSION		266  /*(0..255)*/
+#define ERR_PDSSYSTEMSTATUSRESPONSE_VERSION		246  /*(0..255)*/
 flag PDSSystemStatusResponse_version_IsConstraintValid(const PDSSystemStatusResponse_version* pVal, int* pErrCode);
 
-#define ERR_PDSSYSTEMSTATUSRESPONSE_UPTIME		271  /*(0..4294967295)*/
+#define ERR_PDSSYSTEMSTATUSRESPONSE_UPTIME		251  /*(0..4294967295)*/
 flag PDSSystemStatusResponse_uptime_IsConstraintValid(const PDSSystemStatusResponse_uptime* pVal, int* pErrCode);
 
-#define ERR_PDSSYSTEMSTATUSRESPONSE		276  /**/
+#define ERR_PDSSYSTEMSTATUSRESPONSE		256  /**/
 flag PDSSystemStatusResponse_IsConstraintValid(const PDSSystemStatusResponse* pVal, int* pErrCode);
 
 void PDSSystemStatusResponse_version_Initialize(PDSSystemStatusResponse_version* pVal);
 void PDSSystemStatusResponse_uptime_Initialize(PDSSystemStatusResponse_uptime* pVal);
 void PDSSystemStatusResponse_Initialize(PDSSystemStatusResponse* pVal);
 
-#define ERR_UPER_ENCODE_PDSSYSTEMSTATUSRESPONSE		277  /**/
-#define ERR_UPER_ENCODE_PDSSYSTEMSTATUSRESPONSE_VERSION		267  /**/
-#define ERR_UPER_ENCODE_PDSSYSTEMSTATUSRESPONSE_UPTIME		272  /**/
+#define ERR_UPER_ENCODE_PDSSYSTEMSTATUSRESPONSE		257  /**/
+#define ERR_UPER_ENCODE_PDSSYSTEMSTATUSRESPONSE_VERSION		247  /**/
+#define ERR_UPER_ENCODE_PDSSYSTEMSTATUSRESPONSE_UPTIME		252  /**/
 #define PDSSystemStatusResponse_REQUIRED_BYTES_FOR_ENCODING       5
 #define PDSSystemStatusResponse_REQUIRED_BITS_FOR_ENCODING        40
 
 flag PDSSystemStatusResponse_Encode(const PDSSystemStatusResponse* pVal, BitStream* pBitStrm, int* pErrCode, flag bCheckConstraints);
 
-#define ERR_UPER_DECODE_PDSSYSTEMSTATUSRESPONSE		278  /**/
-#define ERR_UPER_DECODE_PDSSYSTEMSTATUSRESPONSE_VERSION		268  /**/
-#define ERR_UPER_DECODE_PDSSYSTEMSTATUSRESPONSE_UPTIME		273  /**/
+#define ERR_UPER_DECODE_PDSSYSTEMSTATUSRESPONSE		258  /**/
+#define ERR_UPER_DECODE_PDSSYSTEMSTATUSRESPONSE_VERSION		248  /**/
+#define ERR_UPER_DECODE_PDSSYSTEMSTATUSRESPONSE_UPTIME		253  /**/
 flag PDSSystemStatusResponse_Decode(PDSSystemStatusResponse* pVal, BitStream* pBitStrm, int* pErrCode);
 /*-- PDSHealthCheckRequest --------------------------------------------*/
 typedef uint8_t PDSHealthCheckRequest_placeholder;
@@ -137,24 +137,24 @@ typedef struct {
 
 } PDSHealthCheckRequest;
 
-#define ERR_PDSHEALTHCHECKREQUEST_PLACEHOLDER		281  /*(0)*/
+#define ERR_PDSHEALTHCHECKREQUEST_PLACEHOLDER		261  /*(0)*/
 flag PDSHealthCheckRequest_placeholder_IsConstraintValid(const PDSHealthCheckRequest_placeholder* pVal, int* pErrCode);
 
-#define ERR_PDSHEALTHCHECKREQUEST		286  /**/
+#define ERR_PDSHEALTHCHECKREQUEST		266  /**/
 flag PDSHealthCheckRequest_IsConstraintValid(const PDSHealthCheckRequest* pVal, int* pErrCode);
 
 void PDSHealthCheckRequest_placeholder_Initialize(PDSHealthCheckRequest_placeholder* pVal);
 void PDSHealthCheckRequest_Initialize(PDSHealthCheckRequest* pVal);
 
-#define ERR_UPER_ENCODE_PDSHEALTHCHECKREQUEST		287  /**/
-#define ERR_UPER_ENCODE_PDSHEALTHCHECKREQUEST_PLACEHOLDER		282  /**/
+#define ERR_UPER_ENCODE_PDSHEALTHCHECKREQUEST		267  /**/
+#define ERR_UPER_ENCODE_PDSHEALTHCHECKREQUEST_PLACEHOLDER		262  /**/
 #define PDSHealthCheckRequest_REQUIRED_BYTES_FOR_ENCODING       0
 #define PDSHealthCheckRequest_REQUIRED_BITS_FOR_ENCODING        0
 
 flag PDSHealthCheckRequest_Encode(const PDSHealthCheckRequest* pVal, BitStream* pBitStrm, int* pErrCode, flag bCheckConstraints);
 
-#define ERR_UPER_DECODE_PDSHEALTHCHECKREQUEST		288  /**/
-#define ERR_UPER_DECODE_PDSHEALTHCHECKREQUEST_PLACEHOLDER		283  /**/
+#define ERR_UPER_DECODE_PDSHEALTHCHECKREQUEST		268  /**/
+#define ERR_UPER_DECODE_PDSHEALTHCHECKREQUEST_PLACEHOLDER		263  /**/
 flag PDSHealthCheckRequest_Decode(PDSHealthCheckRequest* pVal, BitStream* pBitStrm, int* pErrCode);
 /*-- PDSHealthCheckResponse --------------------------------------------*/
 
@@ -169,30 +169,30 @@ typedef struct {
 
 } PDSHealthCheckResponse;
 
-#define ERR_PDSHEALTHCHECKRESPONSE_HASH_ELM		291  /*(0..255)*/
+#define ERR_PDSHEALTHCHECKRESPONSE_HASH_ELM		271  /*(0..255)*/
 flag PDSHealthCheckResponse_hash_elem_IsConstraintValid(const PDSHealthCheckResponse_hash_elem* pVal, int* pErrCode);
 
-#define ERR_PDSHEALTHCHECKRESPONSE_HASH		296  /*SIZE(16)*/
+#define ERR_PDSHEALTHCHECKRESPONSE_HASH		276  /*SIZE(16)*/
 flag PDSHealthCheckResponse_hash_IsConstraintValid(const PDSHealthCheckResponse_hash* pVal, int* pErrCode);
 
-#define ERR_PDSHEALTHCHECKRESPONSE		301  /**/
+#define ERR_PDSHEALTHCHECKRESPONSE		281  /**/
 flag PDSHealthCheckResponse_IsConstraintValid(const PDSHealthCheckResponse* pVal, int* pErrCode);
 
 void PDSHealthCheckResponse_hash_elem_Initialize(PDSHealthCheckResponse_hash_elem* pVal);
 void PDSHealthCheckResponse_hash_Initialize(PDSHealthCheckResponse_hash* pVal);
 void PDSHealthCheckResponse_Initialize(PDSHealthCheckResponse* pVal);
 
-#define ERR_UPER_ENCODE_PDSHEALTHCHECKRESPONSE		302  /**/
-#define ERR_UPER_ENCODE_PDSHEALTHCHECKRESPONSE_HASH		297  /**/
-#define ERR_UPER_ENCODE_PDSHEALTHCHECKRESPONSE_HASH_ELM		292  /**/
+#define ERR_UPER_ENCODE_PDSHEALTHCHECKRESPONSE		282  /**/
+#define ERR_UPER_ENCODE_PDSHEALTHCHECKRESPONSE_HASH		277  /**/
+#define ERR_UPER_ENCODE_PDSHEALTHCHECKRESPONSE_HASH_ELM		272  /**/
 #define PDSHealthCheckResponse_REQUIRED_BYTES_FOR_ENCODING       16
 #define PDSHealthCheckResponse_REQUIRED_BITS_FOR_ENCODING        128
 
 flag PDSHealthCheckResponse_Encode(const PDSHealthCheckResponse* pVal, BitStream* pBitStrm, int* pErrCode, flag bCheckConstraints);
 
-#define ERR_UPER_DECODE_PDSHEALTHCHECKRESPONSE		303  /**/
-#define ERR_UPER_DECODE_PDSHEALTHCHECKRESPONSE_HASH		298  /**/
-#define ERR_UPER_DECODE_PDSHEALTHCHECKRESPONSE_HASH_ELM		293  /**/
+#define ERR_UPER_DECODE_PDSHEALTHCHECKRESPONSE		283  /**/
+#define ERR_UPER_DECODE_PDSHEALTHCHECKRESPONSE_HASH		278  /**/
+#define ERR_UPER_DECODE_PDSHEALTHCHECKRESPONSE_HASH_ELM		273  /**/
 flag PDSHealthCheckResponse_Decode(PDSHealthCheckResponse* pVal, BitStream* pBitStrm, int* pErrCode);
 /*-- PDSConverterMonitorRequest --------------------------------------------*/
 typedef uint8_t PDSConverterMonitorRequest_placeholder;
@@ -202,24 +202,24 @@ typedef struct {
 
 } PDSConverterMonitorRequest;
 
-#define ERR_PDSCONVERTERMONITORREQUEST_PLACEHOLDER		306  /*(0)*/
+#define ERR_PDSCONVERTERMONITORREQUEST_PLACEHOLDER		286  /*(0)*/
 flag PDSConverterMonitorRequest_placeholder_IsConstraintValid(const PDSConverterMonitorRequest_placeholder* pVal, int* pErrCode);
 
-#define ERR_PDSCONVERTERMONITORREQUEST		311  /**/
+#define ERR_PDSCONVERTERMONITORREQUEST		291  /**/
 flag PDSConverterMonitorRequest_IsConstraintValid(const PDSConverterMonitorRequest* pVal, int* pErrCode);
 
 void PDSConverterMonitorRequest_placeholder_Initialize(PDSConverterMonitorRequest_placeholder* pVal);
 void PDSConverterMonitorRequest_Initialize(PDSConverterMonitorRequest* pVal);
 
-#define ERR_UPER_ENCODE_PDSCONVERTERMONITORREQUEST		312  /**/
-#define ERR_UPER_ENCODE_PDSCONVERTERMONITORREQUEST_PLACEHOLDER		307  /**/
+#define ERR_UPER_ENCODE_PDSCONVERTERMONITORREQUEST		292  /**/
+#define ERR_UPER_ENCODE_PDSCONVERTERMONITORREQUEST_PLACEHOLDER		287  /**/
 #define PDSConverterMonitorRequest_REQUIRED_BYTES_FOR_ENCODING       0
 #define PDSConverterMonitorRequest_REQUIRED_BITS_FOR_ENCODING        0
 
 flag PDSConverterMonitorRequest_Encode(const PDSConverterMonitorRequest* pVal, BitStream* pBitStrm, int* pErrCode, flag bCheckConstraints);
 
-#define ERR_UPER_DECODE_PDSCONVERTERMONITORREQUEST		313  /**/
-#define ERR_UPER_DECODE_PDSCONVERTERMONITORREQUEST_PLACEHOLDER		308  /**/
+#define ERR_UPER_DECODE_PDSCONVERTERMONITORREQUEST		293  /**/
+#define ERR_UPER_DECODE_PDSCONVERTERMONITORREQUEST_PLACEHOLDER		288  /**/
 flag PDSConverterMonitorRequest_Decode(PDSConverterMonitorRequest* pVal, BitStream* pBitStrm, int* pErrCode);
 /*-- PDSRebootRequest --------------------------------------------*/
 typedef uint8_t PDSRebootRequest_placeholder;
@@ -229,24 +229,24 @@ typedef struct {
 
 } PDSRebootRequest;
 
-#define ERR_PDSREBOOTREQUEST_PLACEHOLDER		316  /*(0)*/
+#define ERR_PDSREBOOTREQUEST_PLACEHOLDER		296  /*(0)*/
 flag PDSRebootRequest_placeholder_IsConstraintValid(const PDSRebootRequest_placeholder* pVal, int* pErrCode);
 
-#define ERR_PDSREBOOTREQUEST		321  /**/
+#define ERR_PDSREBOOTREQUEST		301  /**/
 flag PDSRebootRequest_IsConstraintValid(const PDSRebootRequest* pVal, int* pErrCode);
 
 void PDSRebootRequest_placeholder_Initialize(PDSRebootRequest_placeholder* pVal);
 void PDSRebootRequest_Initialize(PDSRebootRequest* pVal);
 
-#define ERR_UPER_ENCODE_PDSREBOOTREQUEST		322  /**/
-#define ERR_UPER_ENCODE_PDSREBOOTREQUEST_PLACEHOLDER		317  /**/
+#define ERR_UPER_ENCODE_PDSREBOOTREQUEST		302  /**/
+#define ERR_UPER_ENCODE_PDSREBOOTREQUEST_PLACEHOLDER		297  /**/
 #define PDSRebootRequest_REQUIRED_BYTES_FOR_ENCODING       0
 #define PDSRebootRequest_REQUIRED_BITS_FOR_ENCODING        0
 
 flag PDSRebootRequest_Encode(const PDSRebootRequest* pVal, BitStream* pBitStrm, int* pErrCode, flag bCheckConstraints);
 
-#define ERR_UPER_DECODE_PDSREBOOTREQUEST		323  /**/
-#define ERR_UPER_DECODE_PDSREBOOTREQUEST_PLACEHOLDER		318  /**/
+#define ERR_UPER_DECODE_PDSREBOOTREQUEST		303  /**/
+#define ERR_UPER_DECODE_PDSREBOOTREQUEST_PLACEHOLDER		298  /**/
 flag PDSRebootRequest_Decode(PDSRebootRequest* pVal, BitStream* pBitStrm, int* pErrCode);
 /*-- PDSRebootResponse --------------------------------------------*/
 typedef uint8_t PDSRebootResponse_placeholder;
@@ -256,24 +256,24 @@ typedef struct {
 
 } PDSRebootResponse;
 
-#define ERR_PDSREBOOTRESPONSE_PLACEHOLDER		326  /*(0)*/
+#define ERR_PDSREBOOTRESPONSE_PLACEHOLDER		306  /*(0)*/
 flag PDSRebootResponse_placeholder_IsConstraintValid(const PDSRebootResponse_placeholder* pVal, int* pErrCode);
 
-#define ERR_PDSREBOOTRESPONSE		331  /**/
+#define ERR_PDSREBOOTRESPONSE		311  /**/
 flag PDSRebootResponse_IsConstraintValid(const PDSRebootResponse* pVal, int* pErrCode);
 
 void PDSRebootResponse_placeholder_Initialize(PDSRebootResponse_placeholder* pVal);
 void PDSRebootResponse_Initialize(PDSRebootResponse* pVal);
 
-#define ERR_UPER_ENCODE_PDSREBOOTRESPONSE		332  /**/
-#define ERR_UPER_ENCODE_PDSREBOOTRESPONSE_PLACEHOLDER		327  /**/
+#define ERR_UPER_ENCODE_PDSREBOOTRESPONSE		312  /**/
+#define ERR_UPER_ENCODE_PDSREBOOTRESPONSE_PLACEHOLDER		307  /**/
 #define PDSRebootResponse_REQUIRED_BYTES_FOR_ENCODING       0
 #define PDSRebootResponse_REQUIRED_BITS_FOR_ENCODING        0
 
 flag PDSRebootResponse_Encode(const PDSRebootResponse* pVal, BitStream* pBitStrm, int* pErrCode, flag bCheckConstraints);
 
-#define ERR_UPER_DECODE_PDSREBOOTRESPONSE		333  /**/
-#define ERR_UPER_DECODE_PDSREBOOTRESPONSE_PLACEHOLDER		328  /**/
+#define ERR_UPER_DECODE_PDSREBOOTRESPONSE		313  /**/
+#define ERR_UPER_DECODE_PDSREBOOTRESPONSE_PLACEHOLDER		308  /**/
 flag PDSRebootResponse_Decode(PDSRebootResponse* pVal, BitStream* pBitStrm, int* pErrCode);
 
 extern const asn1SccSint lfpIdPDSSystemStatusRequest;

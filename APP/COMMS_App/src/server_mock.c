@@ -60,6 +60,20 @@ static void send_mock_cmd(const CommsCommand *cmd)
             (int)resp.result,
             (unsigned int)resp.exist.responseBody,
             (unsigned int)resp.exist.detail);
+
+    if (resp.exist.responseBody && resp.responseBody.kind == modeStatus_PRESENT) {
+        const CdhModeStatus *ms = &resp.responseBody.u.modeStatus;
+        LOG_INF("  modeStatus: cur=%d prev=%d reason=%d uptime=%us valid=%u",
+                (int)ms->currentMode,
+                (int)ms->previousMode,
+                (int)ms->reason,
+                (unsigned int)ms->cdhUptimeSeconds,
+                (unsigned int)ms->valid);
+    }
+
+    if (resp.exist.detail && resp.detail.nCount > 0) {
+        LOG_INF("  detail: %.*s", resp.detail.nCount, (const char *)resp.detail.arr);
+    }
 }
 
 static void mock_server_task(void *p1, void *p2, void *p3)
@@ -80,9 +94,30 @@ static void mock_server_task(void *p1, void *p2, void *p3)
         CommsCommand cmd;
         CommsCommand_Initialize(&cmd);
         cmd.commandId = cmd_id++;
-        cmd.request.kind = listFiles_PRESENT;
-        cmd.request.u.listFiles.category = FileCategory_all;
-        cmd.request.u.listFiles.startIndex = 0;
+
+        switch (cmd.commandId % 4) {
+        case 1:
+            cmd.request.kind = cdh_PRESENT;
+            cmd.request.u.cdh.kind = getMode_PRESENT;
+            cmd.request.u.cdh.u.getMode = 0;
+            break;
+        case 2:
+            cmd.request.kind = cdh_PRESENT;
+            cmd.request.u.cdh.kind = setMode_PRESENT;
+            cmd.request.u.cdh.u.setMode.requestedMode = SatelliteMode_uhfComm;
+            cmd.request.u.cdh.u.setMode.reason = ModeChangeReason_groundCommand;
+            break;
+        case 3:
+            cmd.request.kind = cdh_PRESENT;
+            cmd.request.u.cdh.kind = setTime_PRESENT;
+            cmd.request.u.cdh.u.setTime = 1765200000U + cmd.commandId;
+            break;
+        default:
+            cmd.request.kind = cdh_PRESENT;
+            cmd.request.u.cdh.kind = nop_PRESENT;
+            cmd.request.u.cdh.u.nop = 0;
+            break;
+        }
 
         send_mock_cmd(&cmd);
         k_sleep(K_SECONDS(3));

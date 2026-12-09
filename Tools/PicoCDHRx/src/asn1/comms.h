@@ -12,6 +12,968 @@ extern "C" {
 #endif
 
 
+typedef uint8_t SystemId;
+
+
+#define ERR_SYSTEMID		316  /*(0..15)*/
+flag SystemId_IsConstraintValid(const SystemId* pVal, int* pErrCode);
+
+void SystemId_Initialize(SystemId* pVal);
+
+#define ERR_UPER_ENCODE_SYSTEMID		317  /**/
+#define SystemId_REQUIRED_BYTES_FOR_ENCODING       1
+#define SystemId_REQUIRED_BITS_FOR_ENCODING        4
+
+flag SystemId_Encode(const SystemId* pVal, BitStream* pBitStrm, int* pErrCode, flag bCheckConstraints);
+
+#define ERR_UPER_DECODE_SYSTEMID		318  /**/
+flag SystemId_Decode(SystemId* pVal, BitStream* pBitStrm, int* pErrCode);
+/*-- CdhRebootCommand --------------------------------------------*/
+typedef uint32_t CdhRebootCommand_confirmToken;
+
+typedef struct {
+    SystemId targetSystem;
+    CdhRebootCommand_confirmToken confirmToken;
+
+} CdhRebootCommand;
+
+#define ERR_CDHREBOOTCOMMAND_CONFIRMTOKEN		331  /*(0..4294967295)*/
+flag CdhRebootCommand_confirmToken_IsConstraintValid(const CdhRebootCommand_confirmToken* pVal, int* pErrCode);
+
+#define ERR_CDHREBOOTCOMMAND		336  /**/
+#define ERR_CDHREBOOTCOMMAND_TARGETSYSTEM_2		326  /**/
+flag CdhRebootCommand_IsConstraintValid(const CdhRebootCommand* pVal, int* pErrCode);
+
+void CdhRebootCommand_confirmToken_Initialize(CdhRebootCommand_confirmToken* pVal);
+void CdhRebootCommand_Initialize(CdhRebootCommand* pVal);
+
+#define ERR_UPER_ENCODE_CDHREBOOTCOMMAND		337  /**/
+#define ERR_UPER_ENCODE_CDHREBOOTCOMMAND_TARGETSYSTEM_2		327  /**/
+#define ERR_UPER_ENCODE_CDHREBOOTCOMMAND_CONFIRMTOKEN		332  /**/
+#define CdhRebootCommand_REQUIRED_BYTES_FOR_ENCODING       5
+#define CdhRebootCommand_REQUIRED_BITS_FOR_ENCODING        36
+
+flag CdhRebootCommand_Encode(const CdhRebootCommand* pVal, BitStream* pBitStrm, int* pErrCode, flag bCheckConstraints);
+
+#define ERR_UPER_DECODE_CDHREBOOTCOMMAND		338  /**/
+#define ERR_UPER_DECODE_CDHREBOOTCOMMAND_TARGETSYSTEM_2		328  /**/
+#define ERR_UPER_DECODE_CDHREBOOTCOMMAND_CONFIRMTOKEN		333  /**/
+flag CdhRebootCommand_Decode(CdhRebootCommand* pVal, BitStream* pBitStrm, int* pErrCode);
+typedef uint32_t CommandIdentifier;
+
+
+#define ERR_COMMANDIDENTIFIER		341  /*(0..4294967295)*/
+flag CommandIdentifier_IsConstraintValid(const CommandIdentifier* pVal, int* pErrCode);
+
+void CommandIdentifier_Initialize(CommandIdentifier* pVal);
+
+#define ERR_UPER_ENCODE_COMMANDIDENTIFIER		342  /**/
+#define CommandIdentifier_REQUIRED_BYTES_FOR_ENCODING       4
+#define CommandIdentifier_REQUIRED_BITS_FOR_ENCODING        32
+
+flag CommandIdentifier_Encode(const CommandIdentifier* pVal, BitStream* pBitStrm, int* pErrCode, flag bCheckConstraints);
+
+#define ERR_UPER_DECODE_COMMANDIDENTIFIER		343  /**/
+flag CommandIdentifier_Decode(CommandIdentifier* pVal, BitStream* pBitStrm, int* pErrCode);
+typedef uint32_t UnixTime;
+
+
+#define ERR_UNIXTIME		346  /*(0..4294967295)*/
+flag UnixTime_IsConstraintValid(const UnixTime* pVal, int* pErrCode);
+
+void UnixTime_Initialize(UnixTime* pVal);
+
+#define ERR_UPER_ENCODE_UNIXTIME		347  /**/
+#define UnixTime_REQUIRED_BYTES_FOR_ENCODING       4
+#define UnixTime_REQUIRED_BITS_FOR_ENCODING        32
+
+flag UnixTime_Encode(const UnixTime* pVal, BitStream* pBitStrm, int* pErrCode, flag bCheckConstraints);
+
+#define ERR_UPER_DECODE_UNIXTIME		348  /**/
+flag UnixTime_Decode(UnixTime* pVal, BitStream* pBitStrm, int* pErrCode);
+typedef enum {
+    SatelliteMode_unknown = 0,
+    boot = 1,
+    safe = 2,
+    detumble = 3,
+    standby = 4,
+    uhfComm = 5,
+    beacon = 6,
+    imaging = 7,
+    inference = 8,
+    laboratory = 9,
+    sBandComm = 10,
+    SatelliteMode_fault = 11
+} SatelliteMode;
+
+// please use the following macros to avoid breaking code.
+#define SatelliteMode_unknown SatelliteMode_unknown
+#define SatelliteMode_boot boot
+#define SatelliteMode_safe safe
+#define SatelliteMode_detumble detumble
+#define SatelliteMode_standby standby
+#define SatelliteMode_uhfComm uhfComm
+#define SatelliteMode_beacon beacon
+#define SatelliteMode_imaging imaging
+#define SatelliteMode_inference inference
+#define SatelliteMode_laboratory laboratory
+#define SatelliteMode_sBandComm sBandComm
+#define SatelliteMode_fault SatelliteMode_fault
+
+#define ERR_SATELLITEMODE		351  /*unknown | boot | safe | detumble | standby | uhfComm | beacon | imaging | inference | laboratory | sBandComm | fault*/
+flag SatelliteMode_IsConstraintValid(const SatelliteMode* pVal, int* pErrCode);
+
+void SatelliteMode_Initialize(SatelliteMode* pVal);
+
+#define ERR_UPER_ENCODE_SATELLITEMODE		352  /**/
+#define SatelliteMode_REQUIRED_BYTES_FOR_ENCODING       1
+#define SatelliteMode_REQUIRED_BITS_FOR_ENCODING        4
+
+flag SatelliteMode_Encode(const SatelliteMode* pVal, BitStream* pBitStrm, int* pErrCode, flag bCheckConstraints);
+
+#define ERR_UPER_DECODE_SATELLITEMODE		353  /**/
+flag SatelliteMode_Decode(SatelliteMode* pVal, BitStream* pBitStrm, int* pErrCode);
+/*-- CdhModeNotificationAck --------------------------------------------*/
+typedef struct {
+    SatelliteMode acknowledgedMode;
+
+} CdhModeNotificationAck;
+
+#define ERR_CDHMODENOTIFICATIONACK		366  /**/
+#define ERR_CDHMODENOTIFICATIONACK_ACKNOWLEDGEDMODE_2		361  /**/
+flag CdhModeNotificationAck_IsConstraintValid(const CdhModeNotificationAck* pVal, int* pErrCode);
+
+void CdhModeNotificationAck_Initialize(CdhModeNotificationAck* pVal);
+
+#define ERR_UPER_ENCODE_CDHMODENOTIFICATIONACK		367  /**/
+#define ERR_UPER_ENCODE_CDHMODENOTIFICATIONACK_ACKNOWLEDGEDMODE_2		362  /**/
+#define CdhModeNotificationAck_REQUIRED_BYTES_FOR_ENCODING       1
+#define CdhModeNotificationAck_REQUIRED_BITS_FOR_ENCODING        4
+
+flag CdhModeNotificationAck_Encode(const CdhModeNotificationAck* pVal, BitStream* pBitStrm, int* pErrCode, flag bCheckConstraints);
+
+#define ERR_UPER_DECODE_CDHMODENOTIFICATIONACK		368  /**/
+#define ERR_UPER_DECODE_CDHMODENOTIFICATIONACK_ACKNOWLEDGEDMODE_2		363  /**/
+flag CdhModeNotificationAck_Decode(CdhModeNotificationAck* pVal, BitStream* pBitStrm, int* pErrCode);
+typedef enum {
+    ModeChangeReason_unknown = 0,
+    groundCommand = 1,
+    autonomousSafe = 2,
+    batteryRecovered = 3,
+    detumbleComplete = 4,
+    commWindow = 5,
+    commTimeout = 6,
+    payloadComplete = 7,
+    ModeChangeReason_fault = 8
+} ModeChangeReason;
+
+// please use the following macros to avoid breaking code.
+#define ModeChangeReason_unknown ModeChangeReason_unknown
+#define ModeChangeReason_groundCommand groundCommand
+#define ModeChangeReason_autonomousSafe autonomousSafe
+#define ModeChangeReason_batteryRecovered batteryRecovered
+#define ModeChangeReason_detumbleComplete detumbleComplete
+#define ModeChangeReason_commWindow commWindow
+#define ModeChangeReason_commTimeout commTimeout
+#define ModeChangeReason_payloadComplete payloadComplete
+#define ModeChangeReason_fault ModeChangeReason_fault
+
+#define ERR_MODECHANGEREASON		371  /*unknown | groundCommand | autonomousSafe | batteryRecovered | detumbleComplete | commWindow | commTimeout | payloadComplete | fault*/
+flag ModeChangeReason_IsConstraintValid(const ModeChangeReason* pVal, int* pErrCode);
+
+void ModeChangeReason_Initialize(ModeChangeReason* pVal);
+
+#define ERR_UPER_ENCODE_MODECHANGEREASON		372  /**/
+#define ModeChangeReason_REQUIRED_BYTES_FOR_ENCODING       1
+#define ModeChangeReason_REQUIRED_BITS_FOR_ENCODING        4
+
+flag ModeChangeReason_Encode(const ModeChangeReason* pVal, BitStream* pBitStrm, int* pErrCode, flag bCheckConstraints);
+
+#define ERR_UPER_DECODE_MODECHANGEREASON		373  /**/
+flag ModeChangeReason_Decode(ModeChangeReason* pVal, BitStream* pBitStrm, int* pErrCode);
+/*-- CdhModeStatus --------------------------------------------*/
+typedef uint32_t CdhModeStatus_cdhUptimeSeconds;
+
+typedef struct {
+    unsigned long commandId:1;
+} CdhModeStatus_exist;
+typedef struct {
+    CommandIdentifier commandId;
+    SatelliteMode currentMode;
+    SatelliteMode previousMode;
+    ModeChangeReason reason;
+    UnixTime changedAt;
+    CdhModeStatus_cdhUptimeSeconds cdhUptimeSeconds;
+    flag valid;
+
+    CdhModeStatus_exist exist;
+
+} CdhModeStatus;
+
+#define ERR_CDHMODESTATUS_CDHUPTIMESECONDS		426  /*(0..4294967295)*/
+flag CdhModeStatus_cdhUptimeSeconds_IsConstraintValid(const CdhModeStatus_cdhUptimeSeconds* pVal, int* pErrCode);
+
+#define ERR_CDHMODESTATUS		436  /**/
+#define ERR_CDHMODESTATUS_COMMANDID_2		381  /**/
+#define ERR_CDHMODESTATUS_CURRENTMODE_2		391  /**/
+#define ERR_CDHMODESTATUS_PREVIOUSMODE_2		401  /**/
+#define ERR_CDHMODESTATUS_REASON_2		411  /**/
+#define ERR_CDHMODESTATUS_CHANGEDAT_2		421  /**/
+#define ERR_CDHMODESTATUS_VALID		431  /**/
+flag CdhModeStatus_IsConstraintValid(const CdhModeStatus* pVal, int* pErrCode);
+
+void CdhModeStatus_cdhUptimeSeconds_Initialize(CdhModeStatus_cdhUptimeSeconds* pVal);
+void CdhModeStatus_Initialize(CdhModeStatus* pVal);
+
+#define ERR_UPER_ENCODE_CDHMODESTATUS		437  /**/
+#define ERR_UPER_ENCODE_CDHMODESTATUS_COMMANDID_2		382  /**/
+#define ERR_UPER_ENCODE_CDHMODESTATUS_CURRENTMODE_2		392  /**/
+#define ERR_UPER_ENCODE_CDHMODESTATUS_PREVIOUSMODE_2		402  /**/
+#define ERR_UPER_ENCODE_CDHMODESTATUS_REASON_2		412  /**/
+#define ERR_UPER_ENCODE_CDHMODESTATUS_CHANGEDAT_2		422  /**/
+#define ERR_UPER_ENCODE_CDHMODESTATUS_CDHUPTIMESECONDS		427  /**/
+#define ERR_UPER_ENCODE_CDHMODESTATUS_VALID		432  /**/
+#define CdhModeStatus_REQUIRED_BYTES_FOR_ENCODING       14
+#define CdhModeStatus_REQUIRED_BITS_FOR_ENCODING        110
+
+flag CdhModeStatus_Encode(const CdhModeStatus* pVal, BitStream* pBitStrm, int* pErrCode, flag bCheckConstraints);
+
+#define ERR_UPER_DECODE_CDHMODESTATUS		438  /**/
+#define ERR_UPER_DECODE_CDHMODESTATUS_COMMANDID_2		383  /**/
+#define ERR_UPER_DECODE_CDHMODESTATUS_CURRENTMODE_2		393  /**/
+#define ERR_UPER_DECODE_CDHMODESTATUS_PREVIOUSMODE_2		403  /**/
+#define ERR_UPER_DECODE_CDHMODESTATUS_REASON_2		413  /**/
+#define ERR_UPER_DECODE_CDHMODESTATUS_CHANGEDAT_2		423  /**/
+#define ERR_UPER_DECODE_CDHMODESTATUS_CDHUPTIMESECONDS		428  /**/
+#define ERR_UPER_DECODE_CDHMODESTATUS_VALID		433  /**/
+flag CdhModeStatus_Decode(CdhModeStatus* pVal, BitStream* pBitStrm, int* pErrCode);
+/*-- CdhModeNotification --------------------------------------------*/
+typedef struct {
+    CdhModeStatus status;
+
+} CdhModeNotification;
+
+#define ERR_CDHMODENOTIFICATION		446  /**/
+#define ERR_CDHMODENOTIFICATION_STATUS		441  /**/
+flag CdhModeNotification_IsConstraintValid(const CdhModeNotification* pVal, int* pErrCode);
+
+void CdhModeNotification_Initialize(CdhModeNotification* pVal);
+
+#define ERR_UPER_ENCODE_CDHMODENOTIFICATION		447  /**/
+#define ERR_UPER_ENCODE_CDHMODENOTIFICATION_STATUS		442  /**/
+#define CdhModeNotification_REQUIRED_BYTES_FOR_ENCODING       14
+#define CdhModeNotification_REQUIRED_BITS_FOR_ENCODING        110
+
+flag CdhModeNotification_Encode(const CdhModeNotification* pVal, BitStream* pBitStrm, int* pErrCode, flag bCheckConstraints);
+
+#define ERR_UPER_DECODE_CDHMODENOTIFICATION		448  /**/
+#define ERR_UPER_DECODE_CDHMODENOTIFICATION_STATUS		443  /**/
+flag CdhModeNotification_Decode(CdhModeNotification* pVal, BitStream* pBitStrm, int* pErrCode);
+/*-- CdhSetModeCommand --------------------------------------------*/
+typedef struct {
+    SatelliteMode requestedMode;
+    ModeChangeReason reason;
+
+} CdhSetModeCommand;
+
+#define ERR_CDHSETMODECOMMAND		471  /**/
+#define ERR_CDHSETMODECOMMAND_REQUESTEDMODE_2		456  /**/
+#define ERR_CDHSETMODECOMMAND_REASON_2		466  /**/
+flag CdhSetModeCommand_IsConstraintValid(const CdhSetModeCommand* pVal, int* pErrCode);
+
+void CdhSetModeCommand_Initialize(CdhSetModeCommand* pVal);
+
+#define ERR_UPER_ENCODE_CDHSETMODECOMMAND		472  /**/
+#define ERR_UPER_ENCODE_CDHSETMODECOMMAND_REQUESTEDMODE_2		457  /**/
+#define ERR_UPER_ENCODE_CDHSETMODECOMMAND_REASON_2		467  /**/
+#define CdhSetModeCommand_REQUIRED_BYTES_FOR_ENCODING       1
+#define CdhSetModeCommand_REQUIRED_BITS_FOR_ENCODING        8
+
+flag CdhSetModeCommand_Encode(const CdhSetModeCommand* pVal, BitStream* pBitStrm, int* pErrCode, flag bCheckConstraints);
+
+#define ERR_UPER_DECODE_CDHSETMODECOMMAND		473  /**/
+#define ERR_UPER_DECODE_CDHSETMODECOMMAND_REQUESTEDMODE_2		458  /**/
+#define ERR_UPER_DECODE_CDHSETMODECOMMAND_REASON_2		468  /**/
+flag CdhSetModeCommand_Decode(CdhSetModeCommand* pVal, BitStream* pBitStrm, int* pErrCode);
+typedef enum {
+    ok = 0,
+    accepted = 1,
+    pending = 2,
+    rejected = 3,
+    unsupported = 4,
+    badState = 5,
+    unauthorized = 6,
+    timeout = 7,
+    storageFull = 8,
+    busy = 9,
+    malformed = 10
+} CommandResult;
+
+// please use the following macros to avoid breaking code.
+#define CommandResult_ok ok
+#define CommandResult_accepted accepted
+#define CommandResult_pending pending
+#define CommandResult_rejected rejected
+#define CommandResult_unsupported unsupported
+#define CommandResult_badState badState
+#define CommandResult_unauthorized unauthorized
+#define CommandResult_timeout timeout
+#define CommandResult_storageFull storageFull
+#define CommandResult_busy busy
+#define CommandResult_malformed malformed
+
+#define ERR_COMMANDRESULT		476  /*ok | accepted | pending | rejected | unsupported | badState | unauthorized | timeout | storageFull | busy | malformed*/
+flag CommandResult_IsConstraintValid(const CommandResult* pVal, int* pErrCode);
+
+void CommandResult_Initialize(CommandResult* pVal);
+
+#define ERR_UPER_ENCODE_COMMANDRESULT		477  /**/
+#define CommandResult_REQUIRED_BYTES_FOR_ENCODING       1
+#define CommandResult_REQUIRED_BITS_FOR_ENCODING        4
+
+flag CommandResult_Encode(const CommandResult* pVal, BitStream* pBitStrm, int* pErrCode, flag bCheckConstraints);
+
+#define ERR_UPER_DECODE_COMMANDRESULT		478  /**/
+flag CommandResult_Decode(CommandResult* pVal, BitStream* pBitStrm, int* pErrCode);
+/*-- CdhCommandResponse --------------------------------------------*/
+typedef struct {
+    int nCount;
+    byte arr[64];
+} CdhCommandResponse_detail;
+
+typedef struct {
+    unsigned long modeStatus:1;
+    unsigned long detail:1;
+} CdhCommandResponse_exist;
+typedef struct {
+    CommandIdentifier commandId;
+    CommandResult result;
+    CdhModeStatus modeStatus;
+    CdhCommandResponse_detail detail;
+
+    CdhCommandResponse_exist exist;
+
+} CdhCommandResponse;
+
+#define ERR_CDHCOMMANDRESPONSE_DETAIL		506  /*(SIZE(0..64))*/
+flag CdhCommandResponse_detail_IsConstraintValid(const CdhCommandResponse_detail* pVal, int* pErrCode);
+
+#define ERR_CDHCOMMANDRESPONSE		511  /**/
+#define ERR_CDHCOMMANDRESPONSE_COMMANDID_2		486  /**/
+#define ERR_CDHCOMMANDRESPONSE_RESULT_2		496  /**/
+#define ERR_CDHCOMMANDRESPONSE_MODESTATUS		501  /**/
+flag CdhCommandResponse_IsConstraintValid(const CdhCommandResponse* pVal, int* pErrCode);
+
+void CdhCommandResponse_detail_Initialize(CdhCommandResponse_detail* pVal);
+void CdhCommandResponse_Initialize(CdhCommandResponse* pVal);
+
+#define ERR_UPER_ENCODE_CDHCOMMANDRESPONSE		512  /**/
+#define ERR_UPER_ENCODE_CDHCOMMANDRESPONSE_COMMANDID_2		487  /**/
+#define ERR_UPER_ENCODE_CDHCOMMANDRESPONSE_RESULT_2		497  /**/
+#define ERR_UPER_ENCODE_CDHCOMMANDRESPONSE_MODESTATUS		502  /**/
+#define ERR_UPER_ENCODE_CDHCOMMANDRESPONSE_DETAIL		507  /**/
+#define CdhCommandResponse_REQUIRED_BYTES_FOR_ENCODING       84
+#define CdhCommandResponse_REQUIRED_BITS_FOR_ENCODING        667
+
+flag CdhCommandResponse_Encode(const CdhCommandResponse* pVal, BitStream* pBitStrm, int* pErrCode, flag bCheckConstraints);
+
+#define ERR_UPER_DECODE_CDHCOMMANDRESPONSE		513  /**/
+#define ERR_UPER_DECODE_CDHCOMMANDRESPONSE_COMMANDID_2		488  /**/
+#define ERR_UPER_DECODE_CDHCOMMANDRESPONSE_RESULT_2		498  /**/
+#define ERR_UPER_DECODE_CDHCOMMANDRESPONSE_MODESTATUS		503  /**/
+#define ERR_UPER_DECODE_CDHCOMMANDRESPONSE_DETAIL		508  /**/
+flag CdhCommandResponse_Decode(CdhCommandResponse* pVal, BitStream* pBitStrm, int* pErrCode);
+typedef enum {
+    logs = 0,
+    payload = 1,
+    image = 2,
+    all = 3
+} FileCategory;
+
+// please use the following macros to avoid breaking code.
+#define FileCategory_logs logs
+#define FileCategory_payload payload
+#define FileCategory_image image
+#define FileCategory_all all
+
+#define ERR_FILECATEGORY		516  /*logs | payload | image | all*/
+flag FileCategory_IsConstraintValid(const FileCategory* pVal, int* pErrCode);
+
+void FileCategory_Initialize(FileCategory* pVal);
+
+#define ERR_UPER_ENCODE_FILECATEGORY		517  /**/
+#define FileCategory_REQUIRED_BYTES_FOR_ENCODING       1
+#define FileCategory_REQUIRED_BITS_FOR_ENCODING        2
+
+flag FileCategory_Encode(const FileCategory* pVal, BitStream* pBitStrm, int* pErrCode, flag bCheckConstraints);
+
+#define ERR_UPER_DECODE_FILECATEGORY		518  /**/
+flag FileCategory_Decode(FileCategory* pVal, BitStream* pBitStrm, int* pErrCode);
+/*-- FileChunkRequest --------------------------------------------*/
+typedef uint32_t FileChunkRequest_fileId;
+
+typedef uint32_t FileChunkRequest_offset;
+
+typedef uint8_t FileChunkRequest_maxBytes;
+
+typedef struct {
+    FileCategory category;
+    FileChunkRequest_fileId fileId;
+    FileChunkRequest_offset offset;
+    FileChunkRequest_maxBytes maxBytes;
+
+} FileChunkRequest;
+
+#define ERR_FILECHUNKREQUEST_FILEID		531  /*(0..4294967295)*/
+flag FileChunkRequest_fileId_IsConstraintValid(const FileChunkRequest_fileId* pVal, int* pErrCode);
+
+#define ERR_FILECHUNKREQUEST_OFFSET		536  /*(0..4294967295)*/
+flag FileChunkRequest_offset_IsConstraintValid(const FileChunkRequest_offset* pVal, int* pErrCode);
+
+#define ERR_FILECHUNKREQUEST_MAXBYTES		541  /*(1..160)*/
+flag FileChunkRequest_maxBytes_IsConstraintValid(const FileChunkRequest_maxBytes* pVal, int* pErrCode);
+
+#define ERR_FILECHUNKREQUEST		546  /**/
+#define ERR_FILECHUNKREQUEST_CATEGORY_2		526  /**/
+flag FileChunkRequest_IsConstraintValid(const FileChunkRequest* pVal, int* pErrCode);
+
+void FileChunkRequest_fileId_Initialize(FileChunkRequest_fileId* pVal);
+void FileChunkRequest_offset_Initialize(FileChunkRequest_offset* pVal);
+void FileChunkRequest_maxBytes_Initialize(FileChunkRequest_maxBytes* pVal);
+void FileChunkRequest_Initialize(FileChunkRequest* pVal);
+
+#define ERR_UPER_ENCODE_FILECHUNKREQUEST		547  /**/
+#define ERR_UPER_ENCODE_FILECHUNKREQUEST_CATEGORY_2		527  /**/
+#define ERR_UPER_ENCODE_FILECHUNKREQUEST_FILEID		532  /**/
+#define ERR_UPER_ENCODE_FILECHUNKREQUEST_OFFSET		537  /**/
+#define ERR_UPER_ENCODE_FILECHUNKREQUEST_MAXBYTES		542  /**/
+#define FileChunkRequest_REQUIRED_BYTES_FOR_ENCODING       10
+#define FileChunkRequest_REQUIRED_BITS_FOR_ENCODING        74
+
+flag FileChunkRequest_Encode(const FileChunkRequest* pVal, BitStream* pBitStrm, int* pErrCode, flag bCheckConstraints);
+
+#define ERR_UPER_DECODE_FILECHUNKREQUEST		548  /**/
+#define ERR_UPER_DECODE_FILECHUNKREQUEST_CATEGORY_2		528  /**/
+#define ERR_UPER_DECODE_FILECHUNKREQUEST_FILEID		533  /**/
+#define ERR_UPER_DECODE_FILECHUNKREQUEST_OFFSET		538  /**/
+#define ERR_UPER_DECODE_FILECHUNKREQUEST_MAXBYTES		543  /**/
+flag FileChunkRequest_Decode(FileChunkRequest* pVal, BitStream* pBitStrm, int* pErrCode);
+/*-- FileChunkResponse --------------------------------------------*/
+typedef uint32_t FileChunkResponse_fileId;
+
+typedef uint32_t FileChunkResponse_offset;
+
+typedef uint32_t FileChunkResponse_totalBytes;
+
+typedef struct {
+    int nCount;
+    byte arr[160];
+} FileChunkResponse_data;
+
+typedef struct {
+    FileCategory category;
+    FileChunkResponse_fileId fileId;
+    FileChunkResponse_offset offset;
+    FileChunkResponse_totalBytes totalBytes;
+    FileChunkResponse_data data;
+
+} FileChunkResponse;
+
+#define ERR_FILECHUNKRESPONSE_FILEID		561  /*(0..4294967295)*/
+flag FileChunkResponse_fileId_IsConstraintValid(const FileChunkResponse_fileId* pVal, int* pErrCode);
+
+#define ERR_FILECHUNKRESPONSE_OFFSET		566  /*(0..4294967295)*/
+flag FileChunkResponse_offset_IsConstraintValid(const FileChunkResponse_offset* pVal, int* pErrCode);
+
+#define ERR_FILECHUNKRESPONSE_TOTALBYTES		571  /*(0..4294967295)*/
+flag FileChunkResponse_totalBytes_IsConstraintValid(const FileChunkResponse_totalBytes* pVal, int* pErrCode);
+
+#define ERR_FILECHUNKRESPONSE_DATA		576  /*(SIZE(0..160))*/
+flag FileChunkResponse_data_IsConstraintValid(const FileChunkResponse_data* pVal, int* pErrCode);
+
+#define ERR_FILECHUNKRESPONSE		581  /**/
+#define ERR_FILECHUNKRESPONSE_CATEGORY_2		556  /**/
+flag FileChunkResponse_IsConstraintValid(const FileChunkResponse* pVal, int* pErrCode);
+
+void FileChunkResponse_fileId_Initialize(FileChunkResponse_fileId* pVal);
+void FileChunkResponse_offset_Initialize(FileChunkResponse_offset* pVal);
+void FileChunkResponse_totalBytes_Initialize(FileChunkResponse_totalBytes* pVal);
+void FileChunkResponse_data_Initialize(FileChunkResponse_data* pVal);
+void FileChunkResponse_Initialize(FileChunkResponse* pVal);
+
+#define ERR_UPER_ENCODE_FILECHUNKRESPONSE		582  /**/
+#define ERR_UPER_ENCODE_FILECHUNKRESPONSE_CATEGORY_2		557  /**/
+#define ERR_UPER_ENCODE_FILECHUNKRESPONSE_FILEID		562  /**/
+#define ERR_UPER_ENCODE_FILECHUNKRESPONSE_OFFSET		567  /**/
+#define ERR_UPER_ENCODE_FILECHUNKRESPONSE_TOTALBYTES		572  /**/
+#define ERR_UPER_ENCODE_FILECHUNKRESPONSE_DATA		577  /**/
+#define FileChunkResponse_REQUIRED_BYTES_FOR_ENCODING       174
+#define FileChunkResponse_REQUIRED_BITS_FOR_ENCODING        1386
+
+flag FileChunkResponse_Encode(const FileChunkResponse* pVal, BitStream* pBitStrm, int* pErrCode, flag bCheckConstraints);
+
+#define ERR_UPER_DECODE_FILECHUNKRESPONSE		583  /**/
+#define ERR_UPER_DECODE_FILECHUNKRESPONSE_CATEGORY_2		558  /**/
+#define ERR_UPER_DECODE_FILECHUNKRESPONSE_FILEID		563  /**/
+#define ERR_UPER_DECODE_FILECHUNKRESPONSE_OFFSET		568  /**/
+#define ERR_UPER_DECODE_FILECHUNKRESPONSE_TOTALBYTES		573  /**/
+#define ERR_UPER_DECODE_FILECHUNKRESPONSE_DATA		578  /**/
+flag FileChunkResponse_Decode(FileChunkResponse* pVal, BitStream* pBitStrm, int* pErrCode);
+/*-- FileInfo --------------------------------------------*/
+typedef uint32_t FileInfo_fileId;
+
+typedef uint32_t FileInfo_sizeBytes;
+
+typedef struct {
+    FileCategory category;
+    FileInfo_fileId fileId;
+    FileInfo_sizeBytes sizeBytes;
+
+} FileInfo;
+
+#define ERR_FILEINFO_FILEID		596  /*(0..4294967295)*/
+flag FileInfo_fileId_IsConstraintValid(const FileInfo_fileId* pVal, int* pErrCode);
+
+#define ERR_FILEINFO_SIZEBYTES		601  /*(0..4294967295)*/
+flag FileInfo_sizeBytes_IsConstraintValid(const FileInfo_sizeBytes* pVal, int* pErrCode);
+
+#define ERR_FILEINFO		606  /**/
+#define ERR_FILEINFO_CATEGORY_2		591  /**/
+flag FileInfo_IsConstraintValid(const FileInfo* pVal, int* pErrCode);
+
+void FileInfo_fileId_Initialize(FileInfo_fileId* pVal);
+void FileInfo_sizeBytes_Initialize(FileInfo_sizeBytes* pVal);
+void FileInfo_Initialize(FileInfo* pVal);
+
+#define ERR_UPER_ENCODE_FILEINFO		607  /**/
+#define ERR_UPER_ENCODE_FILEINFO_CATEGORY_2		592  /**/
+#define ERR_UPER_ENCODE_FILEINFO_FILEID		597  /**/
+#define ERR_UPER_ENCODE_FILEINFO_SIZEBYTES		602  /**/
+#define FileInfo_REQUIRED_BYTES_FOR_ENCODING       9
+#define FileInfo_REQUIRED_BITS_FOR_ENCODING        66
+
+flag FileInfo_Encode(const FileInfo* pVal, BitStream* pBitStrm, int* pErrCode, flag bCheckConstraints);
+
+#define ERR_UPER_DECODE_FILEINFO		608  /**/
+#define ERR_UPER_DECODE_FILEINFO_CATEGORY_2		593  /**/
+#define ERR_UPER_DECODE_FILEINFO_FILEID		598  /**/
+#define ERR_UPER_DECODE_FILEINFO_SIZEBYTES		603  /**/
+flag FileInfo_Decode(FileInfo* pVal, BitStream* pBitStrm, int* pErrCode);
+/*-- FileListResponse --------------------------------------------*/
+
+
+typedef struct {
+    int nCount;
+    FileInfo arr[16];
+} FileListResponse_files;
+typedef uint16_t FileListResponse_totalFiles;
+
+typedef struct {
+    FileListResponse_files files;
+    FileListResponse_totalFiles totalFiles;
+
+} FileListResponse;
+
+#define ERR_FILELISTRESPONSE_FILES		616  /*(SIZE(0..16))*/
+#define ERR_FILELISTRESPONSE_FILES_ELM		611  /**/
+flag FileListResponse_files_IsConstraintValid(const FileListResponse_files* pVal, int* pErrCode);
+
+#define ERR_FILELISTRESPONSE_TOTALFILES		621  /*(0..65535)*/
+flag FileListResponse_totalFiles_IsConstraintValid(const FileListResponse_totalFiles* pVal, int* pErrCode);
+
+#define ERR_FILELISTRESPONSE		626  /**/
+flag FileListResponse_IsConstraintValid(const FileListResponse* pVal, int* pErrCode);
+
+void FileListResponse_files_Initialize(FileListResponse_files* pVal);
+void FileListResponse_totalFiles_Initialize(FileListResponse_totalFiles* pVal);
+void FileListResponse_Initialize(FileListResponse* pVal);
+
+#define ERR_UPER_ENCODE_FILELISTRESPONSE		627  /**/
+#define ERR_UPER_ENCODE_FILELISTRESPONSE_FILES		617  /**/
+#define ERR_UPER_ENCODE_FILELISTRESPONSE_FILES_ELM		612  /**/
+#define ERR_UPER_ENCODE_FILELISTRESPONSE_TOTALFILES		622  /**/
+#define FileListResponse_REQUIRED_BYTES_FOR_ENCODING       135
+#define FileListResponse_REQUIRED_BITS_FOR_ENCODING        1077
+
+flag FileListResponse_Encode(const FileListResponse* pVal, BitStream* pBitStrm, int* pErrCode, flag bCheckConstraints);
+
+#define ERR_UPER_DECODE_FILELISTRESPONSE		628  /**/
+#define ERR_UPER_DECODE_FILELISTRESPONSE_FILES		618  /**/
+#define ERR_UPER_DECODE_FILELISTRESPONSE_FILES_ELM		613  /**/
+#define ERR_UPER_DECODE_FILELISTRESPONSE_TOTALFILES		623  /**/
+flag FileListResponse_Decode(FileListResponse* pVal, BitStream* pBitStrm, int* pErrCode);
+/*-- CommsResponseBody --------------------------------------------*/
+
+typedef enum {
+    CommsResponseBody_NONE,
+    modeStatus_PRESENT,
+    fileList_PRESENT,
+    fileChunk_PRESENT
+} CommsResponseBody_selection;
+
+typedef union {
+    CdhModeStatus modeStatus;
+    FileListResponse fileList;
+    FileChunkResponse fileChunk;
+} CommsResponseBody_unchecked_union;
+
+typedef struct {
+    CommsResponseBody_selection kind;
+
+    CommsResponseBody_unchecked_union u;
+} CommsResponseBody;
+
+#define ERR_COMMSRESPONSEBODY		646  /**/
+#define ERR_COMMSRESPONSEBODY_MODESTATUS		631  /**/
+#define ERR_COMMSRESPONSEBODY_FILELIST		636  /**/
+#define ERR_COMMSRESPONSEBODY_FILECHUNK		641  /**/
+flag CommsResponseBody_IsConstraintValid(const CommsResponseBody* pVal, int* pErrCode);
+
+void CommsResponseBody_Initialize(CommsResponseBody* pVal);
+
+#define ERR_UPER_ENCODE_COMMSRESPONSEBODY		647  /**/
+#define ERR_UPER_ENCODE_COMMSRESPONSEBODY_MODESTATUS		632  /**/
+#define ERR_UPER_ENCODE_COMMSRESPONSEBODY_FILELIST		637  /**/
+#define ERR_UPER_ENCODE_COMMSRESPONSEBODY_FILECHUNK		642  /**/
+#define CommsResponseBody_REQUIRED_BYTES_FOR_ENCODING       174
+#define CommsResponseBody_REQUIRED_BITS_FOR_ENCODING        1388
+
+flag CommsResponseBody_Encode(const CommsResponseBody* pVal, BitStream* pBitStrm, int* pErrCode, flag bCheckConstraints);
+
+#define ERR_UPER_DECODE_COMMSRESPONSEBODY		648  /**/
+#define ERR_UPER_DECODE_COMMSRESPONSEBODY_MODESTATUS		633  /**/
+#define ERR_UPER_DECODE_COMMSRESPONSEBODY_FILELIST		638  /**/
+#define ERR_UPER_DECODE_COMMSRESPONSEBODY_FILECHUNK		643  /**/
+flag CommsResponseBody_Decode(CommsResponseBody* pVal, BitStream* pBitStrm, int* pErrCode);
+/*-- CommsResponse --------------------------------------------*/
+typedef struct {
+    int nCount;
+    byte arr[64];
+} CommsResponse_detail;
+
+typedef struct {
+    unsigned long responseBody:1;
+    unsigned long detail:1;
+} CommsResponse_exist;
+typedef struct {
+    CommandIdentifier commandId;
+    CommandResult result;
+    CommsResponseBody responseBody;
+    CommsResponse_detail detail;
+
+    CommsResponse_exist exist;
+
+} CommsResponse;
+
+#define ERR_COMMSRESPONSE_DETAIL		676  /*(SIZE(0..64))*/
+flag CommsResponse_detail_IsConstraintValid(const CommsResponse_detail* pVal, int* pErrCode);
+
+#define ERR_COMMSRESPONSE		681  /**/
+#define ERR_COMMSRESPONSE_COMMANDID_2		656  /**/
+#define ERR_COMMSRESPONSE_RESULT_2		666  /**/
+#define ERR_COMMSRESPONSE_RESPONSEBODY		671  /**/
+flag CommsResponse_IsConstraintValid(const CommsResponse* pVal, int* pErrCode);
+
+void CommsResponse_detail_Initialize(CommsResponse_detail* pVal);
+void CommsResponse_Initialize(CommsResponse* pVal);
+
+#define ERR_UPER_ENCODE_COMMSRESPONSE		682  /**/
+#define ERR_UPER_ENCODE_COMMSRESPONSE_COMMANDID_2		657  /**/
+#define ERR_UPER_ENCODE_COMMSRESPONSE_RESULT_2		667  /**/
+#define ERR_UPER_ENCODE_COMMSRESPONSE_RESPONSEBODY		672  /**/
+#define ERR_UPER_ENCODE_COMMSRESPONSE_DETAIL		677  /**/
+#define CommsResponse_REQUIRED_BYTES_FOR_ENCODING       244
+#define CommsResponse_REQUIRED_BITS_FOR_ENCODING        1945
+
+flag CommsResponse_Encode(const CommsResponse* pVal, BitStream* pBitStrm, int* pErrCode, flag bCheckConstraints);
+
+#define ERR_UPER_DECODE_COMMSRESPONSE		683  /**/
+#define ERR_UPER_DECODE_COMMSRESPONSE_COMMANDID_2		658  /**/
+#define ERR_UPER_DECODE_COMMSRESPONSE_RESULT_2		668  /**/
+#define ERR_UPER_DECODE_COMMSRESPONSE_RESPONSEBODY		673  /**/
+#define ERR_UPER_DECODE_COMMSRESPONSE_DETAIL		678  /**/
+flag CommsResponse_Decode(CommsResponse* pVal, BitStream* pBitStrm, int* pErrCode);
+/*-- FileListRequest --------------------------------------------*/
+typedef uint16_t FileListRequest_startIndex;
+
+typedef struct {
+    FileCategory category;
+    FileListRequest_startIndex startIndex;
+
+} FileListRequest;
+
+#define ERR_FILELISTREQUEST_STARTINDEX		696  /*(0..65535)*/
+flag FileListRequest_startIndex_IsConstraintValid(const FileListRequest_startIndex* pVal, int* pErrCode);
+
+#define ERR_FILELISTREQUEST		701  /**/
+#define ERR_FILELISTREQUEST_CATEGORY_2		691  /**/
+flag FileListRequest_IsConstraintValid(const FileListRequest* pVal, int* pErrCode);
+
+void FileListRequest_startIndex_Initialize(FileListRequest_startIndex* pVal);
+void FileListRequest_Initialize(FileListRequest* pVal);
+
+#define ERR_UPER_ENCODE_FILELISTREQUEST		702  /**/
+#define ERR_UPER_ENCODE_FILELISTREQUEST_CATEGORY_2		692  /**/
+#define ERR_UPER_ENCODE_FILELISTREQUEST_STARTINDEX		697  /**/
+#define FileListRequest_REQUIRED_BYTES_FOR_ENCODING       3
+#define FileListRequest_REQUIRED_BITS_FOR_ENCODING        18
+
+flag FileListRequest_Encode(const FileListRequest* pVal, BitStream* pBitStrm, int* pErrCode, flag bCheckConstraints);
+
+#define ERR_UPER_DECODE_FILELISTREQUEST		703  /**/
+#define ERR_UPER_DECODE_FILELISTREQUEST_CATEGORY_2		693  /**/
+#define ERR_UPER_DECODE_FILELISTREQUEST_STARTINDEX		698  /**/
+flag FileListRequest_Decode(FileListRequest* pVal, BitStream* pBitStrm, int* pErrCode);
+typedef enum {
+    ground = 0,
+    comms = 1
+} CommandOrigin;
+
+// please use the following macros to avoid breaking code.
+#define CommandOrigin_ground ground
+#define CommandOrigin_comms comms
+
+#define ERR_COMMANDORIGIN		706  /*ground | comms*/
+flag CommandOrigin_IsConstraintValid(const CommandOrigin* pVal, int* pErrCode);
+
+void CommandOrigin_Initialize(CommandOrigin* pVal);
+
+#define ERR_UPER_ENCODE_COMMANDORIGIN		707  /**/
+#define CommandOrigin_REQUIRED_BYTES_FOR_ENCODING       1
+#define CommandOrigin_REQUIRED_BITS_FOR_ENCODING        1
+
+flag CommandOrigin_Encode(const CommandOrigin* pVal, BitStream* pBitStrm, int* pErrCode, flag bCheckConstraints);
+
+#define ERR_UPER_DECODE_COMMANDORIGIN		708  /**/
+flag CommandOrigin_Decode(CommandOrigin* pVal, BitStream* pBitStrm, int* pErrCode);
+typedef struct {
+    byte arr[69];
+} TleLine;
+
+
+#define ERR_TLELINE		711  /*(SIZE(69))*/
+flag TleLine_IsConstraintValid(const TleLine* pVal, int* pErrCode);
+
+void TleLine_Initialize(TleLine* pVal);
+
+#define ERR_UPER_ENCODE_TLELINE		712  /**/
+#define TleLine_REQUIRED_BYTES_FOR_ENCODING       69
+#define TleLine_REQUIRED_BITS_FOR_ENCODING        552
+
+flag TleLine_Encode(const TleLine* pVal, BitStream* pBitStrm, int* pErrCode, flag bCheckConstraints);
+
+#define ERR_UPER_DECODE_TLELINE		713  /**/
+flag TleLine_Decode(TleLine* pVal, BitStream* pBitStrm, int* pErrCode);
+/*-- TleUpdate --------------------------------------------*/
+typedef uint32_t TleUpdate_noradId;
+
+typedef struct {
+    TleUpdate_noradId noradId;
+    UnixTime epochUnixSeconds;
+    TleLine line1;
+    TleLine line2;
+
+} TleUpdate;
+
+#define ERR_TLEUPDATE_NORADID		716  /*(0..999999)*/
+flag TleUpdate_noradId_IsConstraintValid(const TleUpdate_noradId* pVal, int* pErrCode);
+
+#define ERR_TLEUPDATE		751  /**/
+#define ERR_TLEUPDATE_EPOCHUNIXSECONDS_2		726  /**/
+#define ERR_TLEUPDATE_LINE1_2		736  /**/
+#define ERR_TLEUPDATE_LINE2_2		746  /**/
+flag TleUpdate_IsConstraintValid(const TleUpdate* pVal, int* pErrCode);
+
+void TleUpdate_noradId_Initialize(TleUpdate_noradId* pVal);
+void TleUpdate_Initialize(TleUpdate* pVal);
+
+#define ERR_UPER_ENCODE_TLEUPDATE		752  /**/
+#define ERR_UPER_ENCODE_TLEUPDATE_NORADID		717  /**/
+#define ERR_UPER_ENCODE_TLEUPDATE_EPOCHUNIXSECONDS_2		727  /**/
+#define ERR_UPER_ENCODE_TLEUPDATE_LINE1_2		737  /**/
+#define ERR_UPER_ENCODE_TLEUPDATE_LINE2_2		747  /**/
+#define TleUpdate_REQUIRED_BYTES_FOR_ENCODING       145
+#define TleUpdate_REQUIRED_BITS_FOR_ENCODING        1156
+
+flag TleUpdate_Encode(const TleUpdate* pVal, BitStream* pBitStrm, int* pErrCode, flag bCheckConstraints);
+
+#define ERR_UPER_DECODE_TLEUPDATE		753  /**/
+#define ERR_UPER_DECODE_TLEUPDATE_NORADID		718  /**/
+#define ERR_UPER_DECODE_TLEUPDATE_EPOCHUNIXSECONDS_2		728  /**/
+#define ERR_UPER_DECODE_TLEUPDATE_LINE1_2		738  /**/
+#define ERR_UPER_DECODE_TLEUPDATE_LINE2_2		748  /**/
+flag TleUpdate_Decode(TleUpdate* pVal, BitStream* pBitStrm, int* pErrCode);
+/*-- CdhCommand --------------------------------------------*/
+typedef uint8_t CdhCommand_nop;
+
+typedef uint8_t CdhCommand_getMode;
+
+
+typedef enum {
+    CdhCommand_NONE,
+    nop_PRESENT,
+    setMode_PRESENT,
+    getMode_PRESENT,
+    updateTle_PRESENT,
+    setTime_PRESENT,
+    rebootSystem_PRESENT
+} CdhCommand_selection;
+
+typedef union {
+    CdhCommand_nop nop;
+    CdhSetModeCommand setMode;
+    CdhCommand_getMode getMode;
+    TleUpdate updateTle;
+    UnixTime setTime;
+    CdhRebootCommand rebootSystem;
+} CdhCommand_unchecked_union;
+
+typedef struct {
+    CdhCommand_selection kind;
+
+    CdhCommand_unchecked_union u;
+} CdhCommand;
+
+#define ERR_CDHCOMMAND_NOP		756  /*(0)*/
+flag CdhCommand_nop_IsConstraintValid(const CdhCommand_nop* pVal, int* pErrCode);
+
+#define ERR_CDHCOMMAND_GETMODE		766  /*(0)*/
+flag CdhCommand_getMode_IsConstraintValid(const CdhCommand_getMode* pVal, int* pErrCode);
+
+#define ERR_CDHCOMMAND		791  /**/
+#define ERR_CDHCOMMAND_SETMODE		761  /**/
+#define ERR_CDHCOMMAND_UPDATETLE		771  /**/
+#define ERR_CDHCOMMAND_SETTIME_2		781  /**/
+#define ERR_CDHCOMMAND_REBOOTSYSTEM		786  /**/
+flag CdhCommand_IsConstraintValid(const CdhCommand* pVal, int* pErrCode);
+
+void CdhCommand_nop_Initialize(CdhCommand_nop* pVal);
+void CdhCommand_getMode_Initialize(CdhCommand_getMode* pVal);
+void CdhCommand_Initialize(CdhCommand* pVal);
+
+#define ERR_UPER_ENCODE_CDHCOMMAND		792  /**/
+#define ERR_UPER_ENCODE_CDHCOMMAND_NOP		757  /**/
+#define ERR_UPER_ENCODE_CDHCOMMAND_SETMODE		762  /**/
+#define ERR_UPER_ENCODE_CDHCOMMAND_GETMODE		767  /**/
+#define ERR_UPER_ENCODE_CDHCOMMAND_UPDATETLE		772  /**/
+#define ERR_UPER_ENCODE_CDHCOMMAND_SETTIME_2		782  /**/
+#define ERR_UPER_ENCODE_CDHCOMMAND_REBOOTSYSTEM		787  /**/
+#define CdhCommand_REQUIRED_BYTES_FOR_ENCODING       145
+#define CdhCommand_REQUIRED_BITS_FOR_ENCODING        1159
+
+flag CdhCommand_Encode(const CdhCommand* pVal, BitStream* pBitStrm, int* pErrCode, flag bCheckConstraints);
+
+#define ERR_UPER_DECODE_CDHCOMMAND		793  /**/
+#define ERR_UPER_DECODE_CDHCOMMAND_NOP		758  /**/
+#define ERR_UPER_DECODE_CDHCOMMAND_SETMODE		763  /**/
+#define ERR_UPER_DECODE_CDHCOMMAND_GETMODE		768  /**/
+#define ERR_UPER_DECODE_CDHCOMMAND_UPDATETLE		773  /**/
+#define ERR_UPER_DECODE_CDHCOMMAND_SETTIME_2		783  /**/
+#define ERR_UPER_DECODE_CDHCOMMAND_REBOOTSYSTEM		788  /**/
+flag CdhCommand_Decode(CdhCommand* pVal, BitStream* pBitStrm, int* pErrCode);
+/*-- CdhCommandRequest --------------------------------------------*/
+typedef struct {
+    CommandIdentifier commandId;
+    CommandOrigin origin;
+    UnixTime requestTime;
+    CdhCommand command;
+
+} CdhCommandRequest;
+
+#define ERR_CDHCOMMANDREQUEST		831  /**/
+#define ERR_CDHCOMMANDREQUEST_COMMANDID_2		801  /**/
+#define ERR_CDHCOMMANDREQUEST_ORIGIN_2		811  /**/
+#define ERR_CDHCOMMANDREQUEST_REQUESTTIME_2		821  /**/
+#define ERR_CDHCOMMANDREQUEST_COMMAND		826  /**/
+flag CdhCommandRequest_IsConstraintValid(const CdhCommandRequest* pVal, int* pErrCode);
+
+void CdhCommandRequest_Initialize(CdhCommandRequest* pVal);
+
+#define ERR_UPER_ENCODE_CDHCOMMANDREQUEST		832  /**/
+#define ERR_UPER_ENCODE_CDHCOMMANDREQUEST_COMMANDID_2		802  /**/
+#define ERR_UPER_ENCODE_CDHCOMMANDREQUEST_ORIGIN_2		812  /**/
+#define ERR_UPER_ENCODE_CDHCOMMANDREQUEST_REQUESTTIME_2		822  /**/
+#define ERR_UPER_ENCODE_CDHCOMMANDREQUEST_COMMAND		827  /**/
+#define CdhCommandRequest_REQUIRED_BYTES_FOR_ENCODING       153
+#define CdhCommandRequest_REQUIRED_BITS_FOR_ENCODING        1224
+
+flag CdhCommandRequest_Encode(const CdhCommandRequest* pVal, BitStream* pBitStrm, int* pErrCode, flag bCheckConstraints);
+
+#define ERR_UPER_DECODE_CDHCOMMANDREQUEST		833  /**/
+#define ERR_UPER_DECODE_CDHCOMMANDREQUEST_COMMANDID_2		803  /**/
+#define ERR_UPER_DECODE_CDHCOMMANDREQUEST_ORIGIN_2		813  /**/
+#define ERR_UPER_DECODE_CDHCOMMANDREQUEST_REQUESTTIME_2		823  /**/
+#define ERR_UPER_DECODE_CDHCOMMANDREQUEST_COMMAND		828  /**/
+flag CdhCommandRequest_Decode(CdhCommandRequest* pVal, BitStream* pBitStrm, int* pErrCode);
+/*-- CommsCommandBody --------------------------------------------*/
+
+typedef enum {
+    CommsCommandBody_NONE,
+    cdh_PRESENT,
+    listFiles_PRESENT,
+    readFileChunk_PRESENT
+} CommsCommandBody_selection;
+
+typedef union {
+    CdhCommand cdh;
+    FileListRequest listFiles;
+    FileChunkRequest readFileChunk;
+} CommsCommandBody_unchecked_union;
+
+typedef struct {
+    CommsCommandBody_selection kind;
+
+    CommsCommandBody_unchecked_union u;
+} CommsCommandBody;
+
+#define ERR_COMMSCOMMANDBODY		851  /**/
+#define ERR_COMMSCOMMANDBODY_CDH		836  /**/
+#define ERR_COMMSCOMMANDBODY_LISTFILES		841  /**/
+#define ERR_COMMSCOMMANDBODY_READFILECHUNK		846  /**/
+flag CommsCommandBody_IsConstraintValid(const CommsCommandBody* pVal, int* pErrCode);
+
+void CommsCommandBody_Initialize(CommsCommandBody* pVal);
+
+#define ERR_UPER_ENCODE_COMMSCOMMANDBODY		852  /**/
+#define ERR_UPER_ENCODE_COMMSCOMMANDBODY_CDH		837  /**/
+#define ERR_UPER_ENCODE_COMMSCOMMANDBODY_LISTFILES		842  /**/
+#define ERR_UPER_ENCODE_COMMSCOMMANDBODY_READFILECHUNK		847  /**/
+#define CommsCommandBody_REQUIRED_BYTES_FOR_ENCODING       146
+#define CommsCommandBody_REQUIRED_BITS_FOR_ENCODING        1161
+
+flag CommsCommandBody_Encode(const CommsCommandBody* pVal, BitStream* pBitStrm, int* pErrCode, flag bCheckConstraints);
+
+#define ERR_UPER_DECODE_COMMSCOMMANDBODY		853  /**/
+#define ERR_UPER_DECODE_COMMSCOMMANDBODY_CDH		838  /**/
+#define ERR_UPER_DECODE_COMMSCOMMANDBODY_LISTFILES		843  /**/
+#define ERR_UPER_DECODE_COMMSCOMMANDBODY_READFILECHUNK		848  /**/
+flag CommsCommandBody_Decode(CommsCommandBody* pVal, BitStream* pBitStrm, int* pErrCode);
+/*-- CommsCommand --------------------------------------------*/
+typedef struct {
+    CommandIdentifier commandId;
+    CommsCommandBody request;
+
+} CommsCommand;
+
+#define ERR_COMMSCOMMAND		871  /**/
+#define ERR_COMMSCOMMAND_COMMANDID_2		861  /**/
+#define ERR_COMMSCOMMAND_REQUEST		866  /**/
+flag CommsCommand_IsConstraintValid(const CommsCommand* pVal, int* pErrCode);
+
+void CommsCommand_Initialize(CommsCommand* pVal);
+
+#define ERR_UPER_ENCODE_COMMSCOMMAND		872  /**/
+#define ERR_UPER_ENCODE_COMMSCOMMAND_COMMANDID_2		862  /**/
+#define ERR_UPER_ENCODE_COMMSCOMMAND_REQUEST		867  /**/
+#define CommsCommand_REQUIRED_BYTES_FOR_ENCODING       150
+#define CommsCommand_REQUIRED_BITS_FOR_ENCODING        1193
+
+flag CommsCommand_Encode(const CommsCommand* pVal, BitStream* pBitStrm, int* pErrCode, flag bCheckConstraints);
+
+#define ERR_UPER_DECODE_COMMSCOMMAND		873  /**/
+#define ERR_UPER_DECODE_COMMSCOMMAND_COMMANDID_2		863  /**/
+#define ERR_UPER_DECODE_COMMSCOMMAND_REQUEST		868  /**/
+flag CommsCommand_Decode(CommsCommand* pVal, BitStream* pBitStrm, int* pErrCode);
 /*-- COMMSDummyRequest --------------------------------------------*/
 typedef uint32_t COMMSDummyRequest_placeholder;
 
@@ -20,27 +982,33 @@ typedef struct {
 
 } COMMSDummyRequest;
 
-#define ERR_COMMSDUMMYREQUEST_PLACEHOLDER		336  /*(0..4294967295)*/
+#define ERR_COMMSDUMMYREQUEST_PLACEHOLDER		876  /*(0..4294967295)*/
 flag COMMSDummyRequest_placeholder_IsConstraintValid(const COMMSDummyRequest_placeholder* pVal, int* pErrCode);
 
-#define ERR_COMMSDUMMYREQUEST		341  /**/
+#define ERR_COMMSDUMMYREQUEST		881  /**/
 flag COMMSDummyRequest_IsConstraintValid(const COMMSDummyRequest* pVal, int* pErrCode);
 
 void COMMSDummyRequest_placeholder_Initialize(COMMSDummyRequest_placeholder* pVal);
 void COMMSDummyRequest_Initialize(COMMSDummyRequest* pVal);
 
-#define ERR_UPER_ENCODE_COMMSDUMMYREQUEST		342  /**/
-#define ERR_UPER_ENCODE_COMMSDUMMYREQUEST_PLACEHOLDER		337  /**/
+#define ERR_UPER_ENCODE_COMMSDUMMYREQUEST		882  /**/
+#define ERR_UPER_ENCODE_COMMSDUMMYREQUEST_PLACEHOLDER		877  /**/
 #define COMMSDummyRequest_REQUIRED_BYTES_FOR_ENCODING       4
 #define COMMSDummyRequest_REQUIRED_BITS_FOR_ENCODING        32
 
 flag COMMSDummyRequest_Encode(const COMMSDummyRequest* pVal, BitStream* pBitStrm, int* pErrCode, flag bCheckConstraints);
 
-#define ERR_UPER_DECODE_COMMSDUMMYREQUEST		343  /**/
-#define ERR_UPER_DECODE_COMMSDUMMYREQUEST_PLACEHOLDER		338  /**/
+#define ERR_UPER_DECODE_COMMSDUMMYREQUEST		883  /**/
+#define ERR_UPER_DECODE_COMMSDUMMYREQUEST_PLACEHOLDER		878  /**/
 flag COMMSDummyRequest_Decode(COMMSDummyRequest* pVal, BitStream* pBitStrm, int* pErrCode);
 
 extern const asn1SccSint lfpIdCOMMSDummyRequest;
+extern const asn1SccSint lfpIdCdhCommandRequest;
+extern const asn1SccSint lfpIdCdhCommandResponse;
+extern const asn1SccSint lfpIdFileChunkRequest;
+extern const asn1SccSint lfpIdFileChunkResponse;
+extern const asn1SccSint lfpIdCdhModeNotification;
+extern const asn1SccSint lfpIdCdhModeNotificationAck;
 
 /* ================= Encoding/Decoding function prototypes =================
  * These functions are placed at the end of the file to make sure all types
