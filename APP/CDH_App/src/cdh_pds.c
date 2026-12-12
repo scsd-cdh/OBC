@@ -168,7 +168,7 @@ void request_pds_system_status(void) {
     }
 
     PDSSystemStatusResponse system_status;
-    if (!ASN1_LFP_HANDLE_MSG(data, pdsSystemId, PDSSystemStatusResponse,
+    if (!ASN1_LFP_HANDLE_EXPOSED_MSG(data, pdsSystemId, PDSSystemStatusResponse,
                              system_status, pds_systemstatus_callback)) {
         LOG_WRN("Discarding unexpected PDS reply: target=%u endpoint=0x%02x direction=%u",
                 data.p_header->target, data.p_header->endpoint,
@@ -267,7 +267,7 @@ bool request_pds_health_check(PDSCriticalTelemetry *p_pds_critical_telemetry) {
         goto unlock;
     }
 
-    if (!ASN1_LFP_HANDLE_MSG(data, pdsSystemId, PDSHealthCheckResponse,
+    if (!ASN1_LFP_HANDLE_EXPOSED_MSG(data, pdsSystemId, PDSHealthCheckResponse,
                              p_pds_critical_telemetry->healthCheck, pds_healthcheck_callback)) {
         LOG_WRN("Discarding unexpected PDS reply: target=%u endpoint=0x%02x direction=%u",
                 data.p_header->target, data.p_header->endpoint,
@@ -369,7 +369,7 @@ bool request_pds_converter_monitor(PDSCriticalTelemetry *p_pds_critical_telemetr
         goto unlock;
     }
 
-    if (!ASN1_LFP_HANDLE_MSG(data, pdsSystemId, PDSConverterMonitorResponse,
+    if (!ASN1_LFP_HANDLE_EXPOSED_MSG(data, pdsSystemId, PDSConverterMonitorResponse,
                              p_pds_critical_telemetry->converterMonitor, pds_converter_monitor_callback)) {
         LOG_WRN("Discarding unexpected PDS reply: target=%u endpoint=0x%02x direction=%u",
                 data.p_header->target, data.p_header->endpoint,

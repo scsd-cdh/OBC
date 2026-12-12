@@ -171,7 +171,7 @@ static inline void bms_temperature_callback(
 //         goto unlock;
 //     }
 
-//     if (!ASN1_LFP_HANDLE_MSG(data, bmsSystemId, BMSSystemStatusResponse,
+//     if (!ASN1_LFP_HANDLE_EXPOSED_MSG(data, bmsSystemId, BMSSystemStatusResponse,
 //                              bms_systemstatus_callback)) {
 //         LOG_WRN("Discarding unexpected BMS reply: target=%u endpoint=0x%02x direction=%u",
 //                 data.p_header->target, data.p_header->endpoint,
@@ -187,7 +187,7 @@ static inline void bms_temperature_callback(
 //         sizeof(encode_buf)
 //     );
 //    BMSSystemStatusResponse system_status;
-//    if (!ASN1_LFP_HANDLE_MSG(data, bmsSystemId, BMSSystemStatusResponse,
+//    if (!ASN1_LFP_HANDLE_EXPOSED_MSG(data, bmsSystemId, BMSSystemStatusResponse,
 //                             system_status, bms_systemstatus_callback)) {
 //        LOG_WRN("Discarding unexpected BMS reply: target=%u endpoint=0x%02x direction=%u",
 //                data.p_header->target, data.p_header->endpoint,
@@ -280,7 +280,7 @@ bool request_bms_temperature_status(BMSCriticalTelemetry *p_bms_critical_telemet
         goto unlock;
     }
 
-    if (!ASN1_LFP_HANDLE_MSG(data, bmsSystemId,
+    if (!ASN1_LFP_HANDLE_EXPOSED_MSG(data, bmsSystemId,
                              BMSTemperatureStatusResponse, p_bms_critical_telemetry->temperatureStatus,
                              bms_temperature_callback)) {
         LOG_WRN("Discarding unexpected BMS reply: target=%u endpoint=0x%02x direction=%u",
@@ -410,7 +410,7 @@ bool request_bms_power_status(BMSCriticalTelemetry *p_bms_critical_telemetry)
         goto unlock;
     }
 
-    if (!ASN1_LFP_HANDLE_MSG(data, bmsSystemId, BMSPowerStatusResponse,
+    if (!ASN1_LFP_HANDLE_EXPOSED_MSG(data, bmsSystemId, BMSPowerStatusResponse,
                              p_bms_critical_telemetry->batteryStatus, bms_battery_callback)) {
         LOG_WRN("Discarding unexpected BMS reply: target=%u endpoint=0x%02x direction=%u",
                 data.p_header->target, data.p_header->endpoint,
