@@ -120,18 +120,16 @@ typedef struct asn1_lfp_decode_data_t asn1_lfp_decode_data_t;
  */
 #define ASN1_LFP_HANDLE_MSG(DATA, TARGET_SYSTEMID, TYPE, HANDLER)                                                    \
     ({                                                                                                                 \
-        (DATA).decoded = false;                                                                                        \
         bool asn1_lfp__condition =                                                                                     \
             lfp_composite_id((DATA).p_header) == ((((TARGET_SYSTEMID)) << 8) | (lfpId ## TYPE));                       \
         if (asn1_lfp__condition) {                                                                                     \
             BitStream asn1_lfp__decoder;                                                                               \
             BitStream_AttachBuffer(&asn1_lfp__decoder, (void *)(DATA).p_body, (DATA).body_length);                     \
-            int asn1_lfp_err_code = 0;                                                                                 \
+            int asn1_lfp__err_code = 0;                                                                                 \
             TYPE asn1_lfp__payload;                                                                                     \
                                                                                                                        \
             /*Attempt to decode*/                                                                                      \
             if ((TYPE ## _Decode)(&asn1_lfp__payload, &asn1_lfp__decoder, &asn1_lfp__err_code)) {                         \
-                (DATA).decoded = true;                                                                                 \
                 (HANDLER)(&asn1_lfp__payload, &(DATA));                                                                 \
             } else if ((DATA).p_on_error_cb != NULL) {                                                                 \
                 (DATA).p_on_error_cb(asn1_lfp__err_code, &(DATA));                                                     \
