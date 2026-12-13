@@ -17,4 +17,4 @@ west build -p always -b sam_v71_xult/samv71q21 freyr
 west flash
 ```
 
-### 7. (If using Windows) check which COM port the SAM is connected to, then use PuTTY to see debug logs (Serial, 9600)
+### 4. (If using Windows) check which COM port the SAM is connected to, then use PuTTY to see debug logs (Serial, 9600)
