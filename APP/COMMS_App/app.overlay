@@ -9,6 +9,48 @@
 		transmitter = &uart4;
 		cdh-link = &uart2;
 	};
+
+	sim_flash_controller: flash-simulator@0 {
+		status = "okay";
+		compatible = "zephyr,sim-flash";
+		reg = <0x0 0x1>;
+		#address-cells = <1>;
+		#size-cells = <1>;
+		erase-value = <0xff>;
+
+		flash_sim0: flash_sim@0 {
+			compatible = "soc-nv-flash";
+			reg = <0x00000000 DT_SIZE_K(32)>;
+			erase-block-size = <1024>;
+			write-block-size = <1>;
+			status = "okay";
+
+			partitions {
+				compatible = "fixed-partitions";
+				#address-cells = <1>;
+				#size-cells = <1>;
+
+				storage_partition: partition@0 {
+					label = "storage";
+					reg = <0x00000000 DT_SIZE_K(32)>;
+				};
+			};
+		};
+	};
+
+	fstab {
+		compatible = "zephyr,fstab";
+		lfs1: littlefs {
+			compatible = "zephyr,fstab,littlefs";
+			mount-point = "/lfs";
+			partition = <&storage_partition>;
+			read-size = <16>;
+			prog-size = <1>;
+			cache-size = <64>;
+			lookahead-size = <32>;
+			block-cycles = <512>;
+		};
+	};
 };
 
 // FIXME: This conflicts with one of the uart configurations, come back to this

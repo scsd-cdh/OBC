@@ -4,6 +4,8 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
+#include <time.h>
 
 #include <zephyr/logging/log.h>
 
@@ -13,13 +15,27 @@
 
 #include <lfp/stream.h>
 
+#include "zephyr/fs/fs.h"
+
 LOG_MODULE_REGISTER(comms_sink, LOG_LEVEL_DBG);
 
+// cdh link uart  device
 #if DT_NODE_HAS_STATUS(DT_ALIAS(cdh_link), okay)
 static const struct device *cdh_link = DEVICE_DT_GET(DT_ALIAS(cdh_link));
 #else
 #error "Unsupported board: cdh_link devicetree alias is not defined"
 #endif
+
+// flash device
+#define PARTITION_NODE DT_NODELABEL(lfs1)
+#if DT_NODE_EXISTS(PARTITION_NODE)
+FS_FSTAB_DECLARE_ENTRY(PARTITION_NODE);
+#else
+#error "Unsupported board: flash partition node is not defined"
+#endif
+
+// mount point
+static struct fs_mount_t *s_mountpoint = &FS_FSTAB_ENTRY(PARTITION_NODE);
 
 #define COMMAND_BODY_BUFFER_SIZE 256
 #define COMMAND_RX_BACKOFF_MS    10
@@ -39,6 +55,84 @@ static void handle_cdh_cmd_response(const CdhCommandResponse *decoded,
         LOG_WRN("CDH response queue full, dropping cmdId=%u",
                 (unsigned int)decoded->commandId);
     }
+}
+
+static const char *satellite_mode_to_str(SatelliteMode mode)
+{
+    switch (mode) {
+    case SatelliteMode_unknown:    return "unknown";
+    case SatelliteMode_boot:       return "boot";
+    case SatelliteMode_safe:       return "safe";
+    case SatelliteMode_detumble:   return "detumble";
+    case SatelliteMode_standby:    return "standby";
+    case SatelliteMode_uhfComm:    return "uhfComm";
+    case SatelliteMode_beacon:     return "beacon";
+    case SatelliteMode_imaging:    return "imaging";
+    case SatelliteMode_inference:  return "inference";
+    case SatelliteMode_laboratory: return "laboratory";
+    case SatelliteMode_sBandComm:  return "sBandComm";
+    case SatelliteMode_fault:      return "fault";
+    default: break;
+    }
+    return "invalid";
+}
+
+static const char *satellite_mode_change_reason_to_str(ModeChangeReason reason)
+{
+    switch (reason) {
+    case ModeChangeReason_unknown:          return "unknown";
+    case ModeChangeReason_groundCommand:    return "groundCommand";
+    case ModeChangeReason_autonomousSafe:   return "autonomousSafe";
+    case ModeChangeReason_batteryRecovered: return "batteryRecovered";
+    case ModeChangeReason_detumbleComplete: return "detumbleComplete";
+    case ModeChangeReason_commWindow:       return "commWindow";
+    case ModeChangeReason_commTimeout:      return "commTimeout";
+    case ModeChangeReason_payloadComplete:  return "payloadComplete";
+    case ModeChangeReason_fault:            return "fault";
+    default: break;
+    }
+    return "invalid";
+}
+
+static const char *unixtime_to_str(UnixTime ts, char *buf, size_t buf_size)
+{
+    if (ts == 0U) {
+        return "unset";
+    }
+
+    const time_t t = (time_t)ts;
+    struct tm tm_utc;
+
+    if (gmtime_r(&t, &tm_utc) == NULL) {
+        snprintf(buf, buf_size, "%u", (unsigned int)ts);
+        return buf;
+    }
+
+    snprintf(buf, buf_size, "%04d-%02d-%02dT%02d:%02d:%02dZ",
+             tm_utc.tm_year + 1900,
+             tm_utc.tm_mon + 1,
+             tm_utc.tm_mday,
+             tm_utc.tm_hour,
+             tm_utc.tm_min,
+             tm_utc.tm_sec);
+    return buf;
+}
+
+static void handle_cdh_mode_notification(const CdhModeNotification *decoded,
+                                         const asn1_lfp_decode_data_t *data)
+{
+    ARG_UNUSED(data);
+    const CdhModeStatus *status = &decoded->status;
+    char changed_at_buf[32];
+
+    LOG_INF("Received CdhModeNotification: commandId=%u, currentMode=%s, previousMode=%s, reason=%s, changedAt=%s, cdhUptimeSeconds=%u, valid=%s",
+            status->exist.commandId ? (unsigned int)status->commandId : 0U,
+            satellite_mode_to_str(status->currentMode),
+            satellite_mode_to_str(status->previousMode),
+            satellite_mode_change_reason_to_str(status->reason),
+            unixtime_to_str(status->changedAt, changed_at_buf, sizeof(changed_at_buf)),
+            (unsigned int)status->cdhUptimeSeconds,
+            status->valid ? "true" : "false");
 }
 
 static void handle_decode_error(int error_code, const asn1_lfp_decode_data_t *data)
@@ -94,9 +188,16 @@ static void command_on_message(
         return;
     }
 
-    // TODO: Store incoming logs/payload data via comms_store
     // TODO: Handle incoming CdhModeNotification (and send CdhModeNotificationAck)
+    if (ASN1_LFP_HANDLE_MSG(decode_data, cdhSystemId, CdhModeNotification, handle_cdh_mode_notification)) {
+        return;
+    }
+
     LOG_DBG("Unhandled LFP message: compositeId=0x%04x", lfp_composite_id(header));
+    // TODO: Store incoming logs/payload data
+    // any messages we receive that are not directed to COMMS are stored as telemetry to be sent to ground station
+
+
 }
 
 static void command_on_error(lfp_code_t reason, void *user_data)
@@ -157,8 +258,31 @@ int comms_sink_start(void)
         return ret;
     }
 
+    // mount filesystem
+    LOG_INF("Mounting filesystem at %s", s_mountpoint->mnt_point);
+    ret = fs_mount(s_mountpoint);
+    if (ret < 0) {
+        LOG_ERR("Failed to mount filesystem: %d", ret);
+        return ret;
+    }
+    LOG_INF("Filesystem mounted successfully: %s", s_mountpoint->mnt_point);
+
+    struct fs_statvfs statbuf;
+    ret = fs_statvfs(s_mountpoint->mnt_point, &statbuf);
+    if (ret < 0) {
+        LOG_ERR("Failed to get filesystem statistics: %d", ret);
+        goto fail;
+    }
+
+    LOG_INF("Filesystem statistics: block size=%lu, total blocks=%lu, free blocks=%lu",
+            statbuf.f_bsize * 1024, statbuf.f_blocks, statbuf.f_bfree);
+
     k_thread_start(p_comms_sink_thread);
     return 0;
+fail:
+    int umnt = fs_unmount(s_mountpoint);
+    LOG_INF("Unmounted filesystem: %s, result=%d", s_mountpoint->mnt_point, umnt);
+    return ret;
 }
 
 int comms_sink_send_command(const CdhCommandRequest *req,
