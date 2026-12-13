@@ -11,6 +11,7 @@
 #include "asn1/comms.h"
 #include "comms_control.h"
 #include "comms_sink.h"
+#include "comms_store.h"
 
 LOG_MODULE_REGISTER(server_mock, LOG_LEVEL_INF);
 
@@ -84,9 +85,17 @@ static void mock_server_task(void *p1, void *p2, void *p3)
 
     LOG_INF("Mock server task started (CSP bypassed)");
 
+    int mount_rc = comms_store_mount();
+    if (mount_rc != 0)
+    {
+        LOG_ERR("comms_store_mount failed: %d", mount_rc);
+        return;
+    }
+
     const int sink_rc = comms_sink_start();
     if (sink_rc != 0) {
         LOG_ERR("comms_sink_start failed: %d", sink_rc);
+        return;
     }
 
     uint32_t cmd_id = 1;

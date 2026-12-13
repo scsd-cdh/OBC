@@ -17,9 +17,25 @@
 #include <zephyr/sys/util.h>
 
 #include "comms_sink.h"
+#include "comms_store.h"
 #include "asn1/comms.h"
 
 LOG_MODULE_REGISTER(comms_control, LOG_LEVEL_INF);
+
+static const char *fileid_to_str(FileIdentifier id)
+{
+    switch (id) {
+    case FileIdentifier_logId:
+        return COMMS_STORE_LOG_PATH;
+    case FileIdentifier_payloadId:
+        return COMMS_STORE_PAYLOAD_PATH;
+    case FileIdentifier_imageId:
+        return COMMS_STORE_IMAGE_PATH;
+    default:
+        break;
+    }
+    return NULL;
+}
 
 static void dispatch_command(const CommsCommand *cmd, CommsResponse *resp)
 {
@@ -66,12 +82,61 @@ static void dispatch_command(const CommsCommand *cmd, CommsResponse *resp)
         }
         break;
     }
+    case readFileChunk_PRESENT: {
+        const FileChunkRequest *req = &cmd->request.u.readFileChunk;
+
+        LOG_DBG("Reading file chunk: fileId=%d, offset=%u, maxBytes=%u",
+                (int)req->fileId, (unsigned int)req->offset, (unsigned int)req->maxBytes);
+
+        const char *filename = fileid_to_str(req->fileId);
+        if (filename == NULL) {
+            LOG_WRN("Unsupported fileId=%d (cmdId=%u)",
+                    (int)req->fileId, (unsigned int)cmd->commandId);
+            resp->result = CommandResult_unsupported;
+            break;
+        }
+
+        size_t total_bytes = 0;
+        int rc = comms_store_file_size(filename, &total_bytes);
+        if (rc < 0) {
+            LOG_WRN("Failed to stat file %s (fileId=%d, cmdId=%u): rc=%d",
+                    filename, (int)req->fileId, (unsigned int)cmd->commandId, rc);
+            resp->result = CommandResult_rejected;
+            break;
+        }
+
+        const size_t max_read = MIN((size_t)req->maxBytes, sizeof(resp->responseBody.u.fileChunk.data.arr));
+        size_t bytes_read = 0;
+        rc = comms_store_read_chunk(filename, req->offset, resp->responseBody.u.fileChunk.data.arr, max_read, &bytes_read);
+        if (rc < 0) {
+            LOG_WRN("Failed to read file chunk: fileId=%d (cmdId=%u) rc=%d",
+                    (int)req->fileId, (unsigned int)cmd->commandId, rc);
+            resp->result = CommandResult_rejected;
+            break;
+        }
+
+        LOG_DBG("Read %zu/%zu bytes from fileId=%d at offset=%u (cmdId=%u)",
+                bytes_read, total_bytes, (int)req->fileId,
+                (unsigned int)req->offset, (unsigned int)cmd->commandId);
+        if (bytes_read > 0) {
+            LOG_HEXDUMP_DBG(resp->responseBody.u.fileChunk.data.arr, bytes_read, "file chunk data");
+        }
+
+        resp->result = CommandResult_ok;
+
+        resp->exist.responseBody = 1;
+        resp->responseBody.kind = fileChunk_PRESENT;
+
+        FileChunkResponse *chunk = &resp->responseBody.u.fileChunk;
+        chunk->category = req->category;
+        chunk->fileId = req->fileId;
+        chunk->offset = req->offset;
+        chunk->totalBytes = (FileChunkResponse_totalBytes)total_bytes;
+        chunk->data.nCount = (int)bytes_read;
+        break;
+    }
     case listFiles_PRESENT:
         /* TODO: List stored LittleFS files via comms_store_list_files() */
-        resp->result = CommandResult_unsupported;
-        break;
-    case readFileChunk_PRESENT:
-        /* TODO: Read file chunk via comms_store_read_chunk() (or CDH LFP fallback) */
         resp->result = CommandResult_unsupported;
         break;
     default:

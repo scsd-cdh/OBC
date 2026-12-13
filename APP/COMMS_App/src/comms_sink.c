@@ -15,7 +15,7 @@
 
 #include <lfp/stream.h>
 
-#include "zephyr/fs/fs.h"
+#include "comms_store.h"
 
 LOG_MODULE_REGISTER(comms_sink, LOG_LEVEL_DBG);
 
@@ -25,17 +25,6 @@ static const struct device *cdh_link = DEVICE_DT_GET(DT_ALIAS(cdh_link));
 #else
 #error "Unsupported board: cdh_link devicetree alias is not defined"
 #endif
-
-// flash device
-#define PARTITION_NODE DT_NODELABEL(lfs1)
-#if DT_NODE_EXISTS(PARTITION_NODE)
-FS_FSTAB_DECLARE_ENTRY(PARTITION_NODE);
-#else
-#error "Unsupported board: flash partition node is not defined"
-#endif
-
-// mount point
-static struct fs_mount_t *s_mountpoint = &FS_FSTAB_ENTRY(PARTITION_NODE);
 
 #define COMMAND_BODY_BUFFER_SIZE 256
 #define COMMAND_RX_BACKOFF_MS    10
@@ -248,16 +237,19 @@ static void handle_cdh_mode_notification(const CdhModeNotification *decoded,
 static void handle_cdh_log_telemetry(const CdhLogTelemetry *decoded,
                                      const asn1_lfp_decode_data_t *data)
 {
-    ARG_UNUSED(data);
     const CdhLogBody *telemetry = &decoded->data;
     char timestamp_buf[32];
 
-    LOG_INF("Received CdhLogTelemetry: timestamp=%s, source=%s(%u), kind=%s",
+    LOG_INF("Received CdhLogTelemetry: timestamp=%s, source=%s(%u), kind=%s -- storing to LittleFS",
             unixtime_to_str(decoded->timestamp, timestamp_buf, sizeof(timestamp_buf)),
             system_id_to_str(decoded->sourceId),
             (unsigned int)decoded->sourceId,
             cdh_log_kind_to_str(telemetry->kind));
     log_cdh_log_body(telemetry);
+
+    if (comms_store_write(COMMS_STORE_LOG_PATH, data->p_body, data->body_length) < 0) {
+        LOG_ERR("Failed to write log to LittleFS");
+    }
 }
 
 static void handle_cdh_payload_telemetry(const CdhPayloadTelemetry *decoded,
@@ -401,31 +393,9 @@ int comms_sink_start(void)
         return ret;
     }
 
-    // mount filesystem
-    LOG_INF("Mounting filesystem at %s", s_mountpoint->mnt_point);
-    ret = fs_mount(s_mountpoint);
-    if (ret < 0) {
-        LOG_ERR("Failed to mount filesystem: %d", ret);
-        return ret;
-    }
-    LOG_INF("Filesystem mounted successfully: %s", s_mountpoint->mnt_point);
-
-    struct fs_statvfs statbuf;
-    ret = fs_statvfs(s_mountpoint->mnt_point, &statbuf);
-    if (ret < 0) {
-        LOG_ERR("Failed to get filesystem statistics: %d", ret);
-        goto fail;
-    }
-
-    LOG_INF("Filesystem statistics: block size=%lu, total blocks=%lu, free blocks=%lu",
-            statbuf.f_bsize * 1024, statbuf.f_blocks, statbuf.f_bfree);
-
     k_thread_start(p_comms_sink_thread);
     return 0;
-fail:
-    int umnt = fs_unmount(s_mountpoint);
-    LOG_INF("Unmounted filesystem: %s, result=%d", s_mountpoint->mnt_point, umnt);
-    return ret;
+
 }
 
 int comms_sink_send_command(const CdhCommandRequest *req,
