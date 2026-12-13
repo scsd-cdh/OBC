@@ -11,6 +11,12 @@
 
 COMMS DEFINITIONS AUTOMATIC TAGS ::= BEGIN
 
+IMPORTS
+    BMSPowerStatusResponse, BMSTemperatureStatusResponse
+        FROM BMS
+    PDSConverterMonitorResponse, PDSHealthCheckResponse, PDSSystemStatusResponse
+        FROM PDS;
+
 SystemId ::= INTEGER(0..15)
 CommandIdentifier ::= INTEGER(0..4294967295)
 
@@ -177,6 +183,37 @@ CdhModeNotification ::= SEQUENCE {
 lfpIdCdhModeNotificationAck INTEGER ::= 3
 CdhModeNotificationAck ::= SEQUENCE {
     acknowledgedMode SatelliteMode
+}
+
+PayloadEntryBody ::= SEQUENCE {
+    placeholder INTEGER(0) -- Placeholder for future payload telemetry types
+}
+
+CdhLogBody ::= CHOICE {
+    bmsPower       BMSPowerStatusResponse,
+    bmsTemperature BMSTemperatureStatusResponse,
+    pdsConverter   PDSConverterMonitorResponse,
+    pdsHealthCheck PDSHealthCheckResponse,
+    pdsSystem      PDSSystemStatusResponse
+}
+
+-- CDH -> COMMS (dir 0): logs for storage
+-- this is telemetry we use for logging, not actual log telemetry, which we will sort out on the ground side.
+-- can't think of any reason we can't just unpack at ground station and log the same way we do in CDH, COMMS, etc..
+lfpIdCdhLogTelemetry INTEGER ::= 4
+CdhLogTelemetry ::= SEQUENCE {
+    timestamp UnixTime,
+    sourceId  SystemId,
+    data      CdhLogBody
+}
+
+
+-- CDH -> COMMS (dir 0): payload for storage
+lfpIdCdhPayloadTelemetry INTEGER ::= 6
+CdhPayloadTelemetry ::= SEQUENCE {
+    timestamp UnixTime,
+    sourceId  SystemId,
+    data      PayloadEntryBody
 }
 
 -- ============================================================================

@@ -222,18 +222,8 @@ static inline void request_mock_bms_temperature_status(BMSCriticalTelemetry *p_b
         }
     };
     bms_temperature_callback(&p_bms_critical_telemetry->temperatureStatus, NULL);
-    uint8_t encode_buf[ASN1_LFP_SEND_BUF_SIZE(BMSTemperatureStatusResponse)];
-    const uint32_t size = ASN1_LFP_SERIALIZE(cdhSystemId, bmsSystemId, BMSTemperatureStatusResponse, encode_buf, sizeof(encode_buf), p_bms_critical_telemetry->temperatureStatus);
-    if (!size)
-    {
-        LOG_WRN("Failed to serialize mock BMS temperature status");
-        return;
-    }
-    const int ret = cdh_telemetry_enqueue(encode_buf, size);
-    if (ret != 0)
-    {
-        LOG_WRN("Failed to enqueue mock BMS temperature status telemetry: %d", ret);
-    }
+    (void)CDH_COMMS_ENQUEUE_LOG(bmsSystemId, bmsTemperature,
+                                p_bms_critical_telemetry->temperatureStatus);
 }
 
 bool request_bms_temperature_status(BMSCriticalTelemetry *p_bms_critical_telemetry)
@@ -293,23 +283,8 @@ bool request_bms_temperature_status(BMSCriticalTelemetry *p_bms_critical_telemet
     }
     fresh = true;
 
-    uint8_t encode_buf[ASN1_LFP_SEND_BUF_SIZE(BMSTemperatureStatusResponse)];
-    const int fwd_ret = cdh_comms_fwd_lfp_msg(
-        &data,
-        encode_buf,
-        sizeof(encode_buf)
-    );
-    if (fwd_ret < 0) {
-        LOG_WRN("Failed to forward BMS temperature status response: %d",
-            fwd_ret);
-        goto unlock;
-    }
-
-    const int enqueue_ret = cdh_telemetry_enqueue(encode_buf, fwd_ret);
-    if (enqueue_ret != 0) {
-        LOG_WRN("Failed to queue BMS temperature status telemetry: %d",
-            enqueue_ret);
-    }
+    (void)CDH_COMMS_ENQUEUE_LOG(bmsSystemId, bmsTemperature,
+                                p_bms_critical_telemetry->temperatureStatus);
 
 unlock:
     k_mutex_unlock(&bms_lock);
@@ -358,18 +333,8 @@ static inline void request_mock_bms_power_status(BMSCriticalTelemetry *p_bms_cri
 
     // a little  redundant
     bms_battery_callback(&p_bms_critical_telemetry->batteryStatus, NULL);
-    uint8_t encode_buf[ASN1_LFP_SEND_BUF_SIZE(BMSPowerStatusResponse)];
-    const uint32_t size = ASN1_LFP_SERIALIZE(cdhSystemId, bmsSystemId, BMSPowerStatusResponse, encode_buf, sizeof(encode_buf), p_bms_critical_telemetry->batteryStatus);
-    if (!size)
-    {
-        LOG_WRN("Failed to serialize mock BMS power status");
-        return;
-    }
-    const int ret = cdh_telemetry_enqueue(encode_buf, size);
-    if (ret != 0)
-    {
-        LOG_WRN("Failed to enqueue mock BMS power status telemetry: %d", ret);
-    }
+    (void)CDH_COMMS_ENQUEUE_LOG(bmsSystemId, bmsPower,
+                                p_bms_critical_telemetry->batteryStatus);
 }
 
 bool request_bms_power_status(BMSCriticalTelemetry *p_bms_critical_telemetry)
@@ -428,20 +393,8 @@ bool request_bms_power_status(BMSCriticalTelemetry *p_bms_critical_telemetry)
         goto unlock;
     }
 
-    uint8_t encode_buf[ASN1_LFP_SEND_BUF_SIZE(BMSPowerStatusResponse)];
-    int fwd_ret = cdh_comms_fwd_lfp_msg(
-        &data,
-        encode_buf,
-        sizeof(encode_buf)
-    );
-    if (fwd_ret < 0) {
-        LOG_WRN("Failed to forward BMS power status response: %d", fwd_ret);
-        goto unlock;
-    }
-    const int enqueue_ret = cdh_telemetry_enqueue(encode_buf, fwd_ret);
-    if (enqueue_ret != 0) {
-        LOG_WRN("Failed to queue BMS power status telemetry: %d", enqueue_ret);
-    }
+    (void)CDH_COMMS_ENQUEUE_LOG(bmsSystemId, bmsPower,
+                                p_bms_critical_telemetry->batteryStatus);
 
 unlock:
     k_mutex_unlock(&bms_lock);
