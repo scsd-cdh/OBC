@@ -57,6 +57,26 @@ static void handle_cdh_cmd_response(const CdhCommandResponse *decoded,
     }
 }
 
+static const char *system_id_to_str(SystemId id)
+{
+    if (id == groundSystemId) {
+        return "ground";
+    }
+    if (id == cdhSystemId) {
+        return "cdh";
+    }
+    if (id == bmsSystemId) {
+        return "bms";
+    }
+    if (id == pdsSystemId) {
+        return "pds";
+    }
+    if (id == commsSystemId) {
+        return "comms";
+    }
+    return "unknown";
+}
+
 static const char *satellite_mode_to_str(SatelliteMode mode)
 {
     switch (mode) {
@@ -94,6 +114,19 @@ static const char *satellite_mode_change_reason_to_str(ModeChangeReason reason)
     return "invalid";
 }
 
+static const char *cdh_log_kind_to_str(CdhLogBody_selection kind)
+{
+    switch (kind) {
+    case bmsPower_PRESENT:       return "bmsPower";
+    case bmsTemperature_PRESENT: return "bmsTemperature";
+    case pdsConverter_PRESENT:   return "pdsConverter";
+    case pdsHealthCheck_PRESENT: return "pdsHealthCheck";
+    case pdsSystem_PRESENT:      return "pdsSystem";
+    default: break;
+    }
+    return "unknown";
+}
+
 static const char *unixtime_to_str(UnixTime ts, char *buf, size_t buf_size)
 {
     if (ts == 0U) {
@@ -118,6 +151,83 @@ static const char *unixtime_to_str(UnixTime ts, char *buf, size_t buf_size)
     return buf;
 }
 
+static void log_bms_pack(const BMSBatteryPackStatus *pack, int pack_id)
+{
+    LOG_INF("  pack%d: V=%u Idraw=%u Ichg=%u OC=%u | cellA: V=%u OV=%u UV=%u | cellB: V=%u OV=%u UV=%u",
+            pack_id,
+            (unsigned int)pack->voltage,
+            (unsigned int)pack->currentDraw,
+            (unsigned int)pack->currentCharge,
+            (unsigned int)pack->overcurrent,
+            (unsigned int)pack->cellA.voltage,
+            (unsigned int)pack->cellA.overvoltage,
+            (unsigned int)pack->cellA.undervoltage,
+            (unsigned int)pack->cellB.voltage,
+            (unsigned int)pack->cellB.overvoltage,
+            (unsigned int)pack->cellB.undervoltage);
+}
+
+static void log_cdh_log_body(const CdhLogBody *body)
+{
+    switch (body->kind) {
+    case bmsPower_PRESENT:
+        log_bms_pack(&body->u.bmsPower.batteryPack1, 1);
+        log_bms_pack(&body->u.bmsPower.batteryPack2, 2);
+        break;
+
+    case bmsTemperature_PRESENT: {
+        const BMSTemperatureStatusResponse *t = &body->u.bmsTemperature;
+
+        LOG_INF("  thermistors (mC): T1=%ld T2=%ld T3=%ld T4=%ld T5=%ld T6=%ld T7=%ld T8=%ld",
+                (long)t->thermistors.arr[0],
+                (long)t->thermistors.arr[1],
+                (long)t->thermistors.arr[2],
+                (long)t->thermistors.arr[3],
+                (long)t->thermistors.arr[4],
+                (long)t->thermistors.arr[5],
+                (long)t->thermistors.arr[6],
+                (long)t->thermistors.arr[7]);
+        break;
+    }
+
+    case pdsConverter_PRESENT: {
+        const PDSConverterMonitorResponse *c = &body->u.pdsConverter;
+
+        LOG_INF("  converter (raw): int5v=%u reg5v=%u convA=%u convB=%u temp=%u",
+                (unsigned int)c->int5vVs,
+                (unsigned int)c->reg5vVs,
+                (unsigned int)c->converterA5vVs,
+                (unsigned int)c->converterB5vVs,
+                (unsigned int)c->temperatureSense);
+        break;
+    }
+
+    case pdsHealthCheck_PRESENT: {
+        const PDSHealthCheckResponse *h = &body->u.pdsHealthCheck;
+        uint8_t hash[ARRAY_SIZE(h->hash.arr)];
+
+        for (size_t i = 0; i < ARRAY_SIZE(hash); ++i) {
+            hash[i] = (uint8_t)h->hash.arr[i];
+        }
+        LOG_HEXDUMP_INF(hash, sizeof(hash), "  healthCheck hash:");
+        break;
+    }
+
+    case pdsSystem_PRESENT: {
+        const PDSSystemStatusResponse *s = &body->u.pdsSystem;
+
+        LOG_INF("  pdsSystem: version=%u uptime=0x%08x",
+                (unsigned int)s->version,
+                (unsigned int)s->uptime);
+        break;
+    }
+
+    default:
+        LOG_WRN("  unknown CdhLogBody kind=%d", (int)body->kind);
+        break;
+    }
+}
+
 static void handle_cdh_mode_notification(const CdhModeNotification *decoded,
                                          const asn1_lfp_decode_data_t *data)
 {
@@ -133,6 +243,35 @@ static void handle_cdh_mode_notification(const CdhModeNotification *decoded,
             unixtime_to_str(status->changedAt, changed_at_buf, sizeof(changed_at_buf)),
             (unsigned int)status->cdhUptimeSeconds,
             status->valid ? "true" : "false");
+}
+
+static void handle_cdh_log_telemetry(const CdhLogTelemetry *decoded,
+                                     const asn1_lfp_decode_data_t *data)
+{
+    ARG_UNUSED(data);
+    const CdhLogBody *telemetry = &decoded->data;
+    char timestamp_buf[32];
+
+    LOG_INF("Received CdhLogTelemetry: timestamp=%s, source=%s(%u), kind=%s",
+            unixtime_to_str(decoded->timestamp, timestamp_buf, sizeof(timestamp_buf)),
+            system_id_to_str(decoded->sourceId),
+            (unsigned int)decoded->sourceId,
+            cdh_log_kind_to_str(telemetry->kind));
+    log_cdh_log_body(telemetry);
+}
+
+static void handle_cdh_payload_telemetry(const CdhPayloadTelemetry *decoded,
+                                         const asn1_lfp_decode_data_t *data)
+{
+    ARG_UNUSED(data);
+    const PayloadEntryBody *telemetry = &decoded->data;
+    char timestamp_buf[32];
+
+    LOG_INF("Received CdhPayloadTelemetry: timestamp=%s, source=%s(%u), placeholder=%u",
+            unixtime_to_str(decoded->timestamp, timestamp_buf, sizeof(timestamp_buf)),
+            system_id_to_str(decoded->sourceId),
+            (unsigned int)decoded->sourceId,
+            (unsigned int)telemetry->placeholder);
 }
 
 static void handle_decode_error(int error_code, const asn1_lfp_decode_data_t *data)
@@ -189,15 +328,19 @@ static void command_on_message(
     }
 
     // TODO: Handle incoming CdhModeNotification (and send CdhModeNotificationAck)
-    if (ASN1_LFP_HANDLE_MSG(decode_data, cdhSystemId, CdhModeNotification, handle_cdh_mode_notification)) {
+    if (ASN1_LFP_HANDLE_MSG(decode_data, commsSystemId, CdhModeNotification, handle_cdh_mode_notification)) {
+        return;
+    }
+
+    if (ASN1_LFP_HANDLE_MSG(decode_data, commsSystemId, CdhLogTelemetry, handle_cdh_log_telemetry)) {
+        return;
+    }
+
+    if (ASN1_LFP_HANDLE_MSG(decode_data, commsSystemId, CdhPayloadTelemetry, handle_cdh_payload_telemetry)) {
         return;
     }
 
     LOG_DBG("Unhandled LFP message: compositeId=0x%04x", lfp_composite_id(header));
-    // TODO: Store incoming logs/payload data
-    // any messages we receive that are not directed to COMMS are stored as telemetry to be sent to ground station
-
-
 }
 
 static void command_on_error(lfp_code_t reason, void *user_data)
