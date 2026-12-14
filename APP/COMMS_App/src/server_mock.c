@@ -121,15 +121,27 @@ static void print_cdh_log_body(const CdhLogBody *body)
 
 static size_t decode_stream(const uint8_t *data, size_t length, uint32_t base_offset)
 {
-    LOG_INF("Decoding stream data (len=%zu, base_offset=%u)", length, (unsigned int)base_offset);
+    LOG_INF("Decoding stream data (len=%u, base_offset=%u)",
+            (unsigned int)length, (unsigned int)base_offset);
 
     size_t i = 0;
+    size_t skipped = 0;
+    uint32_t skipped_start_offset = 0;
+
     while (i < length) {
         if (data[i] != COMMS_STORE_RECORD_SYNC) {
-            LOG_WRN("Unexpected byte at offset %u: 0x%02X",
-                    (unsigned int)(base_offset + i), data[i]);
+            if (skipped == 0) {
+                skipped_start_offset = base_offset + (uint32_t)i;
+            }
+            skipped++;
             i++;
             continue;
+        }
+
+        if (skipped > 0) {
+            LOG_WRN("Skipped %u unexpected byte(s) starting at offset %u",
+                    (unsigned int)skipped, (unsigned int)skipped_start_offset);
+            skipped = 0;
         }
 
         if (i + COMMS_STORE_RECORD_HEADER_SIZE > length) {
@@ -147,8 +159,10 @@ static size_t decode_stream(const uint8_t *data, size_t length, uint32_t base_of
 
         const size_t total_record_size = COMMS_STORE_RECORD_OVERHEAD + (size_t)record_len;
         if (i + total_record_size > length) {
-            LOG_DBG("Partial record at offset %u (need %zu bytes, have %zu)",
-                    (unsigned int)(base_offset + i), total_record_size, length - i);
+            LOG_DBG("Partial record at offset %u (need %u bytes, have %u)",
+                    (unsigned int)(base_offset + i),
+                    (unsigned int)total_record_size,
+                    (unsigned int)(length - i));
             break;
         }
 
@@ -187,6 +201,12 @@ static size_t decode_stream(const uint8_t *data, size_t length, uint32_t base_of
         }
 
         i += total_record_size;
+        k_yield();
+    }
+
+    if (skipped > 0) {
+        LOG_WRN("Skipped %u unexpected byte(s) starting at offset %u",
+                (unsigned int)skipped, (unsigned int)skipped_start_offset);
     }
 
     return i;
@@ -225,7 +245,7 @@ static void send_mock_cmd(const CommsCommand *cmd)
 
     BitStream_AttachBuffer(&bs, resp_buf, (long)resp_len);
     if (!CommsResponse_Decode(&resp, &bs, &err)) {
-        LOG_ERR("CommsResponse_Decode failed: err=%d (resp_len=%zu)", err, resp_len);
+        LOG_ERR("CommsResponse_Decode failed: err=%d (resp_len=%u)", err, (unsigned int)resp_len);
         return;
     }
 
@@ -256,13 +276,13 @@ static void send_mock_cmd(const CommsCommand *cmd)
                 (unsigned int)chunk->offset,
                 (unsigned int)chunk->totalBytes,
                 (int)chunk->data.nCount);
-        LOG_HEXDUMP_INF(chunk->data.arr, chunk->data.nCount, "file chunk data");
+        LOG_HEXDUMP_DBG(chunk->data.arr, chunk->data.nCount, "file chunk data");
 
         const size_t chunk_len = (size_t)chunk->data.nCount;
         if (chunk_len > 0) {
             if (stream_len + chunk_len > sizeof(stream_buf)) {
-                LOG_WRN("Stream carry-over buffer overflow (len=%zu, chunk=%zu), resetting",
-                        stream_len, chunk_len);
+                LOG_WRN("Stream carry-over buffer overflow (len=%u, chunk=%u), resetting",
+                        (unsigned int)stream_len, (unsigned int)chunk_len);
                 stream_len = 0;
             }
             if (stream_len == 0) {

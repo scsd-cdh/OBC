@@ -1,0 +1,13 @@
+diff --git a/scripts/logging/dictionary/dictionary_parser/log_parser_v3.py b/scripts/logging/dictionary/dictionary_parser/log_parser_v3.py
+index 6bdf4e23e46..34fa842c13d 100644
+--- a/scripts/logging/dictionary/dictionary_parser/log_parser_v3.py
++++ b/scripts/logging/dictionary/dictionary_parser/log_parser_v3.py
+@@ -373,7 +373,7 @@ class LogParserV3(LogParser):
+ 
+         if msg_type == MSG_TYPE_DROPPED:
+ 
+-            if offset + struct.calcsize(self.fmt_dropped_cnt) > len(logdata):
++            if offset + struct.calcsize(self.fmt_msg_type) + struct.calcsize(self.fmt_dropped_cnt) > len(logdata):
+                 return False, offset
+ 
+             offset += struct.calcsize(self.fmt_msg_type)
