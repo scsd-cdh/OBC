@@ -43,7 +43,6 @@ int comms_store_mount(void)
     return 0;
 }
 
-
 int comms_store_write(const char *filename, const uint8_t *data, size_t length)
 {
     struct fs_file_t file;

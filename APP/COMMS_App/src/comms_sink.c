@@ -5,6 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <string.h>
 #include <time.h>
 
 #include <zephyr/logging/log.h>
@@ -16,6 +17,7 @@
 #include <lfp/stream.h>
 
 #include "comms_store.h"
+#include "../../../MIDDLEWARE/LFP/crc.h"
 
 LOG_MODULE_REGISTER(comms_sink, LOG_LEVEL_DBG);
 
@@ -247,7 +249,28 @@ static void handle_cdh_log_telemetry(const CdhLogTelemetry *decoded,
             cdh_log_kind_to_str(telemetry->kind));
     log_cdh_log_body(telemetry);
 
-    if (comms_store_write(COMMS_STORE_LOG_PATH, data->p_body, data->body_length) < 0) {
+    if (data->body_length == 0 ||
+        data->body_length > CdhLogTelemetry_REQUIRED_BYTES_FOR_ENCODING) {
+        LOG_ERR("Invalid CdhLogTelemetry encoded length: %u (max=%u)",
+                (unsigned int)data->body_length,
+                (unsigned int)CdhLogTelemetry_REQUIRED_BYTES_FOR_ENCODING);
+        return;
+    }
+
+    // Framed log record: [sync:1][len:2 LE][uPER payload:len][crc16:2 LE over len+payload]
+    uint8_t store_buf[COMMS_STORE_RECORD_OVERHEAD + CdhLogTelemetry_REQUIRED_BYTES_FOR_ENCODING];
+    const size_t record_size = COMMS_STORE_RECORD_OVERHEAD + (size_t)data->body_length;
+
+    store_buf[0] = COMMS_STORE_RECORD_SYNC;
+    store_buf[1] = (uint8_t)(data->body_length & 0xFFU);
+    store_buf[2] = (uint8_t)(data->body_length >> 8);
+    memcpy(store_buf + COMMS_STORE_RECORD_HEADER_SIZE, data->p_body, data->body_length);
+
+    const uint16_t crc = lfp_crc16(store_buf + 1, 2U + (size_t)data->body_length);
+    store_buf[COMMS_STORE_RECORD_HEADER_SIZE + data->body_length] = (uint8_t)(crc & 0xFFU);
+    store_buf[COMMS_STORE_RECORD_HEADER_SIZE + data->body_length + 1] = (uint8_t)(crc >> 8);
+
+    if (comms_store_write(COMMS_STORE_LOG_PATH, store_buf, record_size) < 0) {
         LOG_ERR("Failed to write log to LittleFS");
     }
 }
@@ -324,6 +347,7 @@ static void command_on_message(
         return;
     }
 
+    // Put incoming CDH telemetry messages into LittleFS for later retrieval by groundstation
     if (ASN1_LFP_HANDLE_MSG(decode_data, commsSystemId, CdhLogTelemetry, handle_cdh_log_telemetry)) {
         return;
     }

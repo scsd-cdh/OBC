@@ -3,6 +3,7 @@
 #include <errno.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
@@ -12,12 +13,184 @@
 #include "comms_control.h"
 #include "comms_sink.h"
 #include "comms_store.h"
+#include "../../../MIDDLEWARE/LFP/crc.h"
 
 LOG_MODULE_REGISTER(server_mock, LOG_LEVEL_INF);
 
-#define MOCK_SERVER_STACK_SIZE 4096
-#define MOCK_SERVER_PRIORITY   0
-#define MOCK_RESP_BUF_SIZE     256
+#define MOCK_SERVER_STACK_SIZE    4096
+#define MOCK_SERVER_PRIORITY      0
+#define MOCK_RESP_BUF_SIZE        256
+#define MOCK_FILE_CHUNK_MAX_BYTES 160U
+#define MOCK_LOG_RECORD_MAX_SIZE  (COMMS_STORE_RECORD_OVERHEAD + CdhLogTelemetry_REQUIRED_BYTES_FOR_ENCODING)
+#define MOCK_STREAM_BUF_SIZE      (MOCK_FILE_CHUNK_MAX_BYTES + MOCK_LOG_RECORD_MAX_SIZE)
+
+static uint32_t offset = 0;
+static uint8_t stream_buf[MOCK_STREAM_BUF_SIZE];
+static size_t stream_len = 0;
+static uint32_t stream_base_offset = 0;
+
+
+static inline double bms_adc_to_float(const uint16_t val) {
+    return ((double)val * 3.3) / (1 << 12);
+}
+
+static inline void print_batt_pack(const BMSBatteryPackStatus * p_pack, const int pack_id) {
+    LOG_INF(
+        "Battery %d:\n\tVoltage: %.3f | Current Draw: %.3f | Current Charge: %.3f | Overcurrent: %d\n"
+        "\tCell A:\n\t\tVoltage: %.3f\n\t\tOV/UV: %d/%d\n"
+        "\tCell B:\n\t\tVoltage: %.3f\n\t\tOV/UV: %d/%d",
+        pack_id,
+        bms_adc_to_float(p_pack->voltage), bms_adc_to_float(p_pack->currentDraw),
+        bms_adc_to_float(p_pack->currentCharge),
+        p_pack->overcurrent,
+
+        bms_adc_to_float(p_pack->cellA.voltage),
+        p_pack->cellA.overvoltage, p_pack->cellA.undervoltage,
+
+        bms_adc_to_float(p_pack->cellB.voltage),
+        p_pack->cellB.overvoltage, p_pack->cellB.undervoltage
+    );
+}
+
+static void print_cdh_log_body(const CdhLogBody *body)
+{
+    switch (body->kind) {
+    case CdhLogBody_NONE:
+        LOG_INF("  kind=NONE");
+        break;
+    case bmsPower_PRESENT: {
+        const BMSPowerStatusResponse *p_power = &body->u.bmsPower;
+        LOG_INF("  kind=BMS_POWER");
+        print_batt_pack(&p_power->batteryPack1, 1);
+        print_batt_pack(&p_power->batteryPack2, 2);
+        break;
+    }
+
+    case bmsTemperature_PRESENT: {
+        const BMSTemperatureStatusResponse *p_status = &body->u.bmsTemperature;
+        LOG_INF("  kind=BMS_TEMPERATURE");
+        LOG_INF(
+            "BMS Temperature Status: "
+            "T1=%u T2=%u T3=%u T4=%u T5=%u T6=%u T7=%u T8=%u",
+            p_status->thermistors.arr[0],
+            p_status->thermistors.arr[1],
+            p_status->thermistors.arr[2],
+            p_status->thermistors.arr[3],
+            p_status->thermistors.arr[4],
+            p_status->thermistors.arr[5],
+            p_status->thermistors.arr[6],
+            p_status->thermistors.arr[7]
+        );
+        break;
+    }
+    case pdsConverter_PRESENT: {
+        const PDSConverterMonitorResponse *p_converter = &body->u.pdsConverter;
+        LOG_INF("  kind=PDS_CONVERTER");
+        LOG_INF("  converter (raw): int5v=%u reg5v=%u convA=%u convB=%u temp=%u",
+                (unsigned int)p_converter->int5vVs,
+                (unsigned int)p_converter->reg5vVs,
+                (unsigned int)p_converter->converterA5vVs,
+                (unsigned int)p_converter->converterB5vVs,
+                (unsigned int)p_converter->temperatureSense);
+        break;
+    }
+    case pdsHealthCheck_PRESENT: {
+        const PDSHealthCheckResponse *p_status = &body->u.pdsHealthCheck;
+        uint8_t hash[sizeof(p_status->hash.arr) / sizeof(p_status->hash.arr[0])];
+
+        for (size_t i = 0; i < sizeof(hash); ++i) {
+            hash[i] = (uint8_t)p_status->hash.arr[i];
+        }
+
+        LOG_INF("  kind=PDS_HEALTHCHECK");
+        LOG_HEXDUMP_INF(hash, sizeof(hash), "PDS Health Check Hash:");
+        break;
+    }
+    case pdsSystem_PRESENT: {
+        const PDSSystemStatusResponse *p_status = &body->u.pdsSystem;
+        LOG_INF("  kind=PDS_SYSTEM");
+        LOG_INF(
+            "PDS System Status:\n\tVersion: %d\n\tUptime: 0x%x",
+            p_status->version,
+            p_status->uptime
+        );
+        break;
+    }
+    }
+}
+
+static size_t decode_stream(const uint8_t *data, size_t length, uint32_t base_offset)
+{
+    LOG_INF("Decoding stream data (len=%zu, base_offset=%u)", length, (unsigned int)base_offset);
+
+    size_t i = 0;
+    while (i < length) {
+        if (data[i] != COMMS_STORE_RECORD_SYNC) {
+            LOG_WRN("Unexpected byte at offset %u: 0x%02X",
+                    (unsigned int)(base_offset + i), data[i]);
+            i++;
+            continue;
+        }
+
+        if (i + COMMS_STORE_RECORD_HEADER_SIZE > length) {
+            break;
+        }
+
+        const uint16_t record_len =
+            (uint16_t)data[i + 1] | ((uint16_t)data[i + 2] << 8);
+        if (record_len == 0 || record_len > CdhLogTelemetry_REQUIRED_BYTES_FOR_ENCODING) {
+            LOG_WRN("Invalid record length %u at offset %u, resyncing",
+                    (unsigned int)record_len, (unsigned int)(base_offset + i));
+            i++;
+            continue;
+        }
+
+        const size_t total_record_size = COMMS_STORE_RECORD_OVERHEAD + (size_t)record_len;
+        if (i + total_record_size > length) {
+            LOG_DBG("Partial record at offset %u (need %zu bytes, have %zu)",
+                    (unsigned int)(base_offset + i), total_record_size, length - i);
+            break;
+        }
+
+        const uint8_t *payload = data + i + COMMS_STORE_RECORD_HEADER_SIZE;
+        const uint16_t expected_crc =
+            (uint16_t)payload[record_len] | ((uint16_t)payload[record_len + 1] << 8);
+        const uint16_t actual_crc = lfp_crc16(data + i + 1, 2U + (size_t)record_len);
+        if (actual_crc != expected_crc) {
+            LOG_WRN("CRC mismatch at offset %u (got 0x%04X, expected 0x%04X), resyncing",
+                    (unsigned int)(base_offset + i),
+                    (unsigned int)actual_crc,
+                    (unsigned int)expected_crc);
+            i++;
+            continue;
+        }
+
+        LOG_DBG("Record at offset %u: length=%u",
+                (unsigned int)(base_offset + i), (unsigned int)record_len);
+        LOG_HEXDUMP_DBG(payload, record_len, "Record data");
+
+        struct BitStream_t bs;
+        BitStream_AttachBuffer(&bs, (byte *)payload, (long)record_len);
+        CdhLogTelemetry decoded;
+        CdhLogTelemetry_Initialize(&decoded);
+        int err = 0;
+        if (!CdhLogTelemetry_Decode(&decoded, &bs, &err)) {
+            LOG_ERR("Failed to decode CdhLogTelemetry at offset %u: err=%d",
+                    (unsigned int)(base_offset + i), err);
+        } else {
+            LOG_INF("Decoded CdhLogTelemetry at offset %u: timestamp=%u sourceId=%u kind=%d",
+                    (unsigned int)(base_offset + i),
+                    (unsigned int)decoded.timestamp,
+                    (unsigned int)decoded.sourceId,
+                    (int)decoded.data.kind);
+            print_cdh_log_body(&decoded.data);
+        }
+
+        i += total_record_size;
+    }
+
+    return i;
+}
 
 static void send_mock_cmd(const CommsCommand *cmd)
 {
@@ -75,6 +248,44 @@ static void send_mock_cmd(const CommsCommand *cmd)
     if (resp.exist.detail && resp.detail.nCount > 0) {
         LOG_INF("  detail: %.*s", resp.detail.nCount, (const char *)resp.detail.arr);
     }
+
+    if (resp.exist.responseBody && resp.responseBody.kind == fileChunk_PRESENT) {
+        const FileChunkResponse *chunk = &resp.responseBody.u.fileChunk;
+        LOG_INF("  fileChunk: category=%d offset=%u totalBytes=%u dataLen=%d",
+                (int)chunk->category,
+                (unsigned int)chunk->offset,
+                (unsigned int)chunk->totalBytes,
+                (int)chunk->data.nCount);
+        LOG_HEXDUMP_INF(chunk->data.arr, chunk->data.nCount, "file chunk data");
+
+        const size_t chunk_len = (size_t)chunk->data.nCount;
+        if (chunk_len > 0) {
+            if (stream_len + chunk_len > sizeof(stream_buf)) {
+                LOG_WRN("Stream carry-over buffer overflow (len=%zu, chunk=%zu), resetting",
+                        stream_len, chunk_len);
+                stream_len = 0;
+            }
+            if (stream_len == 0) {
+                stream_base_offset = chunk->offset;
+            }
+            if (chunk_len <= sizeof(stream_buf)) {
+                memcpy(stream_buf + stream_len, chunk->data.arr, chunk_len);
+                stream_len += chunk_len;
+            }
+            offset += (uint32_t)chunk_len;
+            LOG_INF("  next offset: %u", (unsigned int)offset);
+
+            const size_t consumed = decode_stream(stream_buf, stream_len, stream_base_offset);
+            if (consumed > 0) {
+                const size_t remaining = stream_len - consumed;
+                if (remaining > 0) {
+                    memmove(stream_buf, stream_buf + consumed, remaining);
+                }
+                stream_len = remaining;
+                stream_base_offset += (uint32_t)consumed;
+            }
+        }
+    }
 }
 
 static void mock_server_task(void *p1, void *p2, void *p3)
@@ -99,11 +310,12 @@ static void mock_server_task(void *p1, void *p2, void *p3)
 
     uint32_t cmd_id = 1;
     while (1) {
+#define NUM_CMDS 5
         CommsCommand cmd;
         CommsCommand_Initialize(&cmd);
         cmd.commandId = cmd_id++;
 
-        switch (cmd.commandId % 4) {
+        switch (cmd.commandId % NUM_CMDS) {
         case 1:
             cmd.request.kind = cdh_PRESENT;
             cmd.request.u.cdh.kind = getMode_PRESENT;
@@ -123,8 +335,8 @@ static void mock_server_task(void *p1, void *p2, void *p3)
         case 4:
             cmd.request.kind = readFileChunk_PRESENT;
             cmd.request.u.readFileChunk.category = FileCategory_logs;
-            cmd.request.u.readFileChunk.offset = 0;
-            cmd.request.u.readFileChunk.maxBytes = 160;
+            cmd.request.u.readFileChunk.offset = offset;
+            cmd.request.u.readFileChunk.maxBytes = MOCK_FILE_CHUNK_MAX_BYTES;
 
             break;
         default:

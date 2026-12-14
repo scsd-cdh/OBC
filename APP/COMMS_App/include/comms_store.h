@@ -6,6 +6,11 @@
 #define COMMS_STORE_PAYLOAD_PATH "/lfs/payload"
 #define COMMS_STORE_IMAGE_PATH   "/lfs/image"
 
+#define COMMS_STORE_RECORD_SYNC        0xA5U
+#define COMMS_STORE_RECORD_HEADER_SIZE 3U /* [sync:1][len:2 little-endian] */
+#define COMMS_STORE_RECORD_CRC_SIZE    2U /* [crc16:2 little-endian over len+payload] */
+#define COMMS_STORE_RECORD_OVERHEAD    (COMMS_STORE_RECORD_HEADER_SIZE + COMMS_STORE_RECORD_CRC_SIZE)
+
 int comms_store_mount(void);
 
 int comms_store_write(const char *filename, const uint8_t *data, size_t length);
