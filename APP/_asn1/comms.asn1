@@ -149,19 +149,11 @@ CdhCommandResponse ::= SEQUENCE {
     detail     OCTET STRING (SIZE(0..64)) OPTIONAL
 }
 
--- Come to think of it... maybe we want even granularly logs?
-FileIdentifier ::= ENUMERATED {
-    logId(0),
-    payloadId(1),
-    imageId(2)
-}
-
 -- COMMS -> CDH (dir 0): Request a byte chunk of a stored file (logs, payload, or image).
 -- Reused directly by Ground <-> COMMS for multi-pass resumable file downlink.
 lfpIdFileChunkRequest INTEGER ::= 22
 FileChunkRequest ::= SEQUENCE {
     category FileCategory,
-    fileId   FileIdentifier,
     offset   INTEGER(0..4294967295),
     maxBytes INTEGER(1..160)
 }
@@ -170,7 +162,6 @@ FileChunkRequest ::= SEQUENCE {
 lfpIdFileChunkResponse INTEGER ::= 23
 FileChunkResponse ::= SEQUENCE {
     category   FileCategory,
-    fileId     FileIdentifier,
     offset     INTEGER(0..4294967295),
     totalBytes INTEGER(0..4294967295),
     data       OCTET STRING (SIZE(0..160))
@@ -230,7 +221,6 @@ CdhPayloadTelemetry ::= SEQUENCE {
 -- LittleFS-backed onboard file discovery (retention/eviction is handled autonomously onboard).
 FileInfo ::= SEQUENCE {
     category  FileCategory,
-    fileId    INTEGER(0..4294967295),
     sizeBytes INTEGER(0..4294967295)
 }
 

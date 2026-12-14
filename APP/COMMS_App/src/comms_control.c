@@ -22,14 +22,14 @@
 
 LOG_MODULE_REGISTER(comms_control, LOG_LEVEL_INF);
 
-static const char *fileid_to_str(FileIdentifier id)
+static const char *file_category_to_str(FileCategory category)
 {
-    switch (id) {
-    case FileIdentifier_logId:
+    switch (category) {
+    case FileCategory_logs:
         return COMMS_STORE_LOG_PATH;
-    case FileIdentifier_payloadId:
+    case FileCategory_payload:
         return COMMS_STORE_PAYLOAD_PATH;
-    case FileIdentifier_imageId:
+    case FileCategory_image:
         return COMMS_STORE_IMAGE_PATH;
     default:
         break;
@@ -85,13 +85,13 @@ static void dispatch_command(const CommsCommand *cmd, CommsResponse *resp)
     case readFileChunk_PRESENT: {
         const FileChunkRequest *req = &cmd->request.u.readFileChunk;
 
-        LOG_DBG("Reading file chunk: fileId=%d, offset=%u, maxBytes=%u",
-                (int)req->fileId, (unsigned int)req->offset, (unsigned int)req->maxBytes);
+        LOG_DBG("Reading file chunk: categoryId=%d, offset=%u, maxBytes=%u",
+                (int)req->category, (unsigned int)req->offset, (unsigned int)req->maxBytes);
 
-        const char *filename = fileid_to_str(req->fileId);
+        const char *filename = file_category_to_str(req->category);
         if (filename == NULL) {
-            LOG_WRN("Unsupported fileId=%d (cmdId=%u)",
-                    (int)req->fileId, (unsigned int)cmd->commandId);
+            LOG_WRN("Unsupported categoryId=%d (cmdId=%u)",
+                    (int)req->category, (unsigned int)cmd->commandId);
             resp->result = CommandResult_unsupported;
             break;
         }
@@ -99,8 +99,8 @@ static void dispatch_command(const CommsCommand *cmd, CommsResponse *resp)
         size_t total_bytes = 0;
         int rc = comms_store_file_size(filename, &total_bytes);
         if (rc < 0) {
-            LOG_WRN("Failed to stat file %s (fileId=%d, cmdId=%u): rc=%d",
-                    filename, (int)req->fileId, (unsigned int)cmd->commandId, rc);
+            LOG_WRN("Failed to stat file %s (categoryId=%d, cmdId=%u): rc=%d",
+                    filename, (int)req->category, (unsigned int)cmd->commandId, rc);
             resp->result = CommandResult_rejected;
             break;
         }
@@ -109,14 +109,14 @@ static void dispatch_command(const CommsCommand *cmd, CommsResponse *resp)
         size_t bytes_read = 0;
         rc = comms_store_read_chunk(filename, req->offset, resp->responseBody.u.fileChunk.data.arr, max_read, &bytes_read);
         if (rc < 0) {
-            LOG_WRN("Failed to read file chunk: fileId=%d (cmdId=%u) rc=%d",
-                    (int)req->fileId, (unsigned int)cmd->commandId, rc);
+            LOG_WRN("Failed to read file chunk: categoryId=%d (cmdId=%u) rc=%d",
+                    (int)req->category, (unsigned int)cmd->commandId, rc);
             resp->result = CommandResult_rejected;
             break;
         }
 
-        LOG_DBG("Read %zu/%zu bytes from fileId=%d at offset=%u (cmdId=%u)",
-                bytes_read, total_bytes, (int)req->fileId,
+        LOG_DBG("Read %zu/%zu bytes from category=%d at offset=%u (cmdId=%u)",
+                bytes_read, total_bytes, (int)req->category,
                 (unsigned int)req->offset, (unsigned int)cmd->commandId);
         if (bytes_read > 0) {
             LOG_HEXDUMP_DBG(resp->responseBody.u.fileChunk.data.arr, bytes_read, "file chunk data");
@@ -129,7 +129,6 @@ static void dispatch_command(const CommsCommand *cmd, CommsResponse *resp)
 
         FileChunkResponse *chunk = &resp->responseBody.u.fileChunk;
         chunk->category = req->category;
-        chunk->fileId = req->fileId;
         chunk->offset = req->offset;
         chunk->totalBytes = (FileChunkResponse_totalBytes)total_bytes;
         chunk->data.nCount = (int)bytes_read;

@@ -86,8 +86,7 @@ static void mock_server_task(void *p1, void *p2, void *p3)
     LOG_INF("Mock server task started (CSP bypassed)");
 
     int mount_rc = comms_store_mount();
-    if (mount_rc != 0)
-    {
+    if (mount_rc != 0) {
         LOG_ERR("comms_store_mount failed: %d", mount_rc);
         return;
     }
@@ -120,6 +119,13 @@ static void mock_server_task(void *p1, void *p2, void *p3)
             cmd.request.kind = cdh_PRESENT;
             cmd.request.u.cdh.kind = setTime_PRESENT;
             cmd.request.u.cdh.u.setTime = 1765200000U + cmd.commandId;
+            break;
+        case 4:
+            cmd.request.kind = readFileChunk_PRESENT;
+            cmd.request.u.readFileChunk.category = FileCategory_logs;
+            cmd.request.u.readFileChunk.offset = 0;
+            cmd.request.u.readFileChunk.maxBytes = 160;
+
             break;
         default:
             cmd.request.kind = cdh_PRESENT;
