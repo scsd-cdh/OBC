@@ -249,7 +249,7 @@ static void send_mock_cmd(const CommsCommand *cmd)
         return;
     }
 
-    LOG_INF("cmdId=%u -> result=%d (hasBody=%u, hasDetail=%u)",
+    LOG_DBG("cmdId=%u -> result=%d (hasBody=%u, hasDetail=%u)",
             (unsigned int)resp.commandId,
             (int)resp.result,
             (unsigned int)resp.exist.responseBody,
@@ -257,7 +257,7 @@ static void send_mock_cmd(const CommsCommand *cmd)
 
     if (resp.exist.responseBody && resp.responseBody.kind == modeStatus_PRESENT) {
         const CdhModeStatus *ms = &resp.responseBody.u.modeStatus;
-        LOG_INF("  modeStatus: cur=%d prev=%d reason=%d uptime=%us valid=%u",
+        LOG_DBG("  modeStatus: cur=%d prev=%d reason=%d uptime=%us valid=%u",
                 (int)ms->currentMode,
                 (int)ms->previousMode,
                 (int)ms->reason,
@@ -266,12 +266,12 @@ static void send_mock_cmd(const CommsCommand *cmd)
     }
 
     if (resp.exist.detail && resp.detail.nCount > 0) {
-        LOG_INF("  detail: %.*s", resp.detail.nCount, (const char *)resp.detail.arr);
+        LOG_DBG("  detail: %.*s", resp.detail.nCount, (const char *)resp.detail.arr);
     }
 
     if (resp.exist.responseBody && resp.responseBody.kind == fileChunk_PRESENT) {
         const FileChunkResponse *chunk = &resp.responseBody.u.fileChunk;
-        LOG_INF("  fileChunk: category=%d offset=%u totalBytes=%u dataLen=%d",
+        LOG_DBG("  fileChunk: category=%d offset=%u totalBytes=%u dataLen=%d",
                 (int)chunk->category,
                 (unsigned int)chunk->offset,
                 (unsigned int)chunk->totalBytes,
@@ -293,7 +293,7 @@ static void send_mock_cmd(const CommsCommand *cmd)
                 stream_len += chunk_len;
             }
             offset += (uint32_t)chunk_len;
-            LOG_INF("  next offset: %u", (unsigned int)offset);
+            LOG_DBG("  next offset: %u", (unsigned int)offset);
 
             const size_t consumed = decode_stream(stream_buf, stream_len, stream_base_offset);
             if (consumed > 0) {

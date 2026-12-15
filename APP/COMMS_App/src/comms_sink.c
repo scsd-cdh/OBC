@@ -19,7 +19,7 @@
 #include "comms_store.h"
 #include "../../../MIDDLEWARE/LFP/crc.h"
 
-LOG_MODULE_REGISTER(comms_sink, LOG_LEVEL_DBG);
+LOG_MODULE_REGISTER(comms_sink);
 
 // cdh link uart  device
 #if DT_NODE_HAS_STATUS(DT_ALIAS(cdh_link), okay)
@@ -144,7 +144,7 @@ static const char *unixtime_to_str(UnixTime ts, char *buf, size_t buf_size)
 
 static void log_bms_pack(const BMSBatteryPackStatus *pack, int pack_id)
 {
-    LOG_INF("  pack%d: V=%u Idraw=%u Ichg=%u OC=%u | cellA: V=%u OV=%u UV=%u | cellB: V=%u OV=%u UV=%u",
+    LOG_DBG("  pack%d: V=%u Idraw=%u Ichg=%u OC=%u | cellA: V=%u OV=%u UV=%u | cellB: V=%u OV=%u UV=%u",
             pack_id,
             (unsigned int)pack->voltage,
             (unsigned int)pack->currentDraw,
@@ -169,7 +169,7 @@ static void log_cdh_log_body(const CdhLogBody *body)
     case bmsTemperature_PRESENT: {
         const BMSTemperatureStatusResponse *t = &body->u.bmsTemperature;
 
-        LOG_INF("  thermistors (mC): T1=%ld T2=%ld T3=%ld T4=%ld T5=%ld T6=%ld T7=%ld T8=%ld",
+        LOG_DBG("  thermistors (mC): T1=%ld T2=%ld T3=%ld T4=%ld T5=%ld T6=%ld T7=%ld T8=%ld",
                 (long)t->thermistors.arr[0],
                 (long)t->thermistors.arr[1],
                 (long)t->thermistors.arr[2],
@@ -184,7 +184,7 @@ static void log_cdh_log_body(const CdhLogBody *body)
     case pdsConverter_PRESENT: {
         const PDSConverterMonitorResponse *c = &body->u.pdsConverter;
 
-        LOG_INF("  converter (raw): int5v=%u reg5v=%u convA=%u convB=%u temp=%u",
+        LOG_DBG("  converter (raw): int5v=%u reg5v=%u convA=%u convB=%u temp=%u",
                 (unsigned int)c->int5vVs,
                 (unsigned int)c->reg5vVs,
                 (unsigned int)c->converterA5vVs,
@@ -200,14 +200,14 @@ static void log_cdh_log_body(const CdhLogBody *body)
         for (size_t i = 0; i < ARRAY_SIZE(hash); ++i) {
             hash[i] = (uint8_t)h->hash.arr[i];
         }
-        LOG_HEXDUMP_INF(hash, sizeof(hash), "  healthCheck hash:");
+        LOG_HEXDUMP_DBG(hash, sizeof(hash), "  healthCheck hash:");
         break;
     }
 
     case pdsSystem_PRESENT: {
         const PDSSystemStatusResponse *s = &body->u.pdsSystem;
 
-        LOG_INF("  pdsSystem: version=%u uptime=0x%08x",
+        LOG_DBG("  pdsSystem: version=%u uptime=0x%08x",
                 (unsigned int)s->version,
                 (unsigned int)s->uptime);
         break;
@@ -226,7 +226,7 @@ static void handle_cdh_mode_notification(const CdhModeNotification *decoded,
     const CdhModeStatus *status = &decoded->status;
     char changed_at_buf[32];
 
-    LOG_INF("Received CdhModeNotification: commandId=%u, currentMode=%s, previousMode=%s, reason=%s, changedAt=%s, cdhUptimeSeconds=%u, valid=%s",
+    LOG_DBG("Received CdhModeNotification: commandId=%u, currentMode=%s, previousMode=%s, reason=%s, changedAt=%s, cdhUptimeSeconds=%u, valid=%s",
             status->exist.commandId ? (unsigned int)status->commandId : 0U,
             satellite_mode_to_str(status->currentMode),
             satellite_mode_to_str(status->previousMode),
@@ -242,7 +242,7 @@ static void handle_cdh_log_telemetry(const CdhLogTelemetry *decoded,
     const CdhLogBody *telemetry = &decoded->data;
     char timestamp_buf[32];
 
-    LOG_INF("Received CdhLogTelemetry: timestamp=%s, source=%s(%u), kind=%s -- storing to LittleFS",
+    LOG_DBG("Received CdhLogTelemetry: timestamp=%s, source=%s(%u), kind=%s -- storing to LittleFS",
             unixtime_to_str(decoded->timestamp, timestamp_buf, sizeof(timestamp_buf)),
             system_id_to_str(decoded->sourceId),
             (unsigned int)decoded->sourceId,
@@ -282,7 +282,7 @@ static void handle_cdh_payload_telemetry(const CdhPayloadTelemetry *decoded,
     const PayloadEntryBody *telemetry = &decoded->data;
     char timestamp_buf[32];
 
-    LOG_INF("Received CdhPayloadTelemetry: timestamp=%s, source=%s(%u), placeholder=%u",
+    LOG_DBG("Received CdhPayloadTelemetry: timestamp=%s, source=%s(%u), placeholder=%u",
             unixtime_to_str(decoded->timestamp, timestamp_buf, sizeof(timestamp_buf)),
             system_id_to_str(decoded->sourceId),
             (unsigned int)decoded->sourceId,

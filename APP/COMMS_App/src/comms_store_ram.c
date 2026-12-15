@@ -3,7 +3,7 @@
 #include "zephyr/fs/fs.h"
 #include "zephyr/logging/log.h"
 
-LOG_MODULE_REGISTER(comms_store, LOG_LEVEL_DBG);
+LOG_MODULE_REGISTER(comms_store);
 
 // flash device
 #define PARTITION_NODE DT_NODELABEL(lfs1)
