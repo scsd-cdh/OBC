@@ -22,21 +22,6 @@
 
 LOG_MODULE_REGISTER(comms_control, LOG_LEVEL_INF);
 
-static const char *file_category_to_str(FileCategory category)
-{
-    switch (category) {
-    case FileCategory_logs:
-        return COMMS_STORE_LOG_PATH;
-    case FileCategory_payload:
-        return COMMS_STORE_PAYLOAD_PATH;
-    case FileCategory_image:
-        return COMMS_STORE_IMAGE_PATH;
-    default:
-        break;
-    }
-    return NULL;
-}
-
 static void dispatch_command(const CommsCommand *cmd, CommsResponse *resp)
 {
     resp->commandId = cmd->commandId;
@@ -85,20 +70,23 @@ static void dispatch_command(const CommsCommand *cmd, CommsResponse *resp)
     case readFileChunk_PRESENT: {
         const FileChunkRequest *req = &cmd->request.u.readFileChunk;
 
-        LOG_DBG("Reading file chunk: categoryId=%d, offset=%u, maxBytes=%u",
-                (int)req->category, (unsigned int)req->offset, (unsigned int)req->maxBytes);
+        LOG_DBG("Reading file chunk: categoryId=%d, maxBytes=%u (offset=%u ignored)",
+                (int)req->category, (unsigned int)req->maxBytes, (unsigned int)req->offset);
 
         const char *filename = file_category_to_str(req->category);
         if (filename == NULL) {
-            LOG_WRN("Unsupported categoryId=%d (cmdId=%u)",
+            LOG_WRN("Invalid file category=%d (cmdId=%u)",
                     (int)req->category, (unsigned int)cmd->commandId);
-            resp->result = CommandResult_unsupported;
+            resp->result = CommandResult_rejected;
             break;
         }
 
         size_t total_bytes = 0;
-        int rc = comms_store_file_size(filename, &total_bytes);
-        if (rc < 0) {
+        int rc = comms_store_file_size(req->category, &total_bytes);
+        if (rc == -ENOENT) {
+            /* File has not been created yet; treat as empty queue. */
+            total_bytes = 0;
+        } else if (rc < 0) {
             LOG_WRN("Failed to stat file %s (categoryId=%d, cmdId=%u): rc=%d",
                     filename, (int)req->category, (unsigned int)cmd->commandId, rc);
             resp->result = CommandResult_rejected;
@@ -107,17 +95,22 @@ static void dispatch_command(const CommsCommand *cmd, CommsResponse *resp)
 
         const size_t max_read = MIN((size_t)req->maxBytes, sizeof(resp->responseBody.u.fileChunk.data.arr));
         size_t bytes_read = 0;
-        rc = comms_store_read_chunk(filename, req->offset, resp->responseBody.u.fileChunk.data.arr, max_read, &bytes_read);
-        if (rc < 0) {
-            LOG_WRN("Failed to read file chunk: categoryId=%d (cmdId=%u) rc=%d",
-                    (int)req->category, (unsigned int)cmd->commandId, rc);
-            resp->result = CommandResult_rejected;
-            break;
+        if (total_bytes > 0) {
+            rc = comms_store_read_chunk(req->category, resp->responseBody.u.fileChunk.data.arr, max_read, &bytes_read);
+            if (rc == -ENODATA) {
+                /* Ring buffer is currently empty; return an empty chunk. */
+                bytes_read = 0;
+                total_bytes = 0;
+            } else if (rc < 0) {
+                LOG_WRN("Failed to read file chunk: categoryId=%d (cmdId=%u) rc=%d",
+                        (int)req->category, (unsigned int)cmd->commandId, rc);
+                resp->result = CommandResult_rejected;
+                break;
+            }
         }
 
-        LOG_DBG("Read %zu/%zu bytes from category=%d at offset=%u (cmdId=%u)",
-                bytes_read, total_bytes, (int)req->category,
-                (unsigned int)req->offset, (unsigned int)cmd->commandId);
+        LOG_DBG("Read %zu/%zu bytes from category=%d (cmdId=%u)",
+                bytes_read, total_bytes, (int)req->category, (unsigned int)cmd->commandId);
         if (bytes_read > 0) {
             LOG_HEXDUMP_DBG(resp->responseBody.u.fileChunk.data.arr, bytes_read, "file chunk data");
         }
@@ -129,7 +122,7 @@ static void dispatch_command(const CommsCommand *cmd, CommsResponse *resp)
 
         FileChunkResponse *chunk = &resp->responseBody.u.fileChunk;
         chunk->category = req->category;
-        chunk->offset = req->offset;
+        chunk->offset = 0;
         chunk->totalBytes = (FileChunkResponse_totalBytes)total_bytes;
         chunk->data.nCount = (int)bytes_read;
         break;

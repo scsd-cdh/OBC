@@ -24,7 +24,7 @@ LOG_MODULE_REGISTER(server_mock, LOG_LEVEL_INF);
 #define MOCK_LOG_RECORD_MAX_SIZE  (COMMS_STORE_RECORD_OVERHEAD + CdhLogTelemetry_REQUIRED_BYTES_FOR_ENCODING)
 #define MOCK_STREAM_BUF_SIZE      (MOCK_FILE_CHUNK_MAX_BYTES + MOCK_LOG_RECORD_MAX_SIZE)
 
-static uint32_t offset = 0;
+
 static uint8_t stream_buf[MOCK_STREAM_BUF_SIZE];
 static size_t stream_len = 0;
 static uint32_t stream_base_offset = 0;
@@ -283,17 +283,13 @@ static void send_mock_cmd(const CommsCommand *cmd)
             if (stream_len + chunk_len > sizeof(stream_buf)) {
                 LOG_WRN("Stream carry-over buffer overflow (len=%u, chunk=%u), resetting",
                         (unsigned int)stream_len, (unsigned int)chunk_len);
+                stream_base_offset += (uint32_t)stream_len;
                 stream_len = 0;
-            }
-            if (stream_len == 0) {
-                stream_base_offset = chunk->offset;
             }
             if (chunk_len <= sizeof(stream_buf)) {
                 memcpy(stream_buf + stream_len, chunk->data.arr, chunk_len);
                 stream_len += chunk_len;
             }
-            offset += (uint32_t)chunk_len;
-            LOG_DBG("  next offset: %u", (unsigned int)offset);
 
             const size_t consumed = decode_stream(stream_buf, stream_len, stream_base_offset);
             if (consumed > 0) {
@@ -316,9 +312,9 @@ static void mock_server_task(void *p1, void *p2, void *p3)
 
     LOG_INF("Mock server task started (CSP bypassed)");
 
-    int mount_rc = comms_store_mount();
+    int mount_rc = comms_store_init();
     if (mount_rc != 0) {
-        LOG_ERR("comms_store_mount failed: %d", mount_rc);
+        LOG_ERR("comms_store_init failed: %d", mount_rc);
         return;
     }
 
@@ -355,7 +351,7 @@ static void mock_server_task(void *p1, void *p2, void *p3)
         case 4:
             cmd.request.kind = readFileChunk_PRESENT;
             cmd.request.u.readFileChunk.category = FileCategory_logs;
-            cmd.request.u.readFileChunk.offset = offset;
+            cmd.request.u.readFileChunk.offset = 0;
             cmd.request.u.readFileChunk.maxBytes = MOCK_FILE_CHUNK_MAX_BYTES;
 
             break;

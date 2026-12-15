@@ -11,6 +11,7 @@
 #include <zephyr/logging/log.h>
 
 #include "asn1/_systems.h"
+#include "asn1/comms.h"
 #include "asn1_lfp.h"
 #include "uart/uart_transport.h"
 
@@ -18,6 +19,7 @@
 
 #include "comms_store.h"
 #include "../../../MIDDLEWARE/LFP/crc.h"
+
 
 LOG_MODULE_REGISTER(comms_sink);
 
@@ -270,7 +272,7 @@ static void handle_cdh_log_telemetry(const CdhLogTelemetry *decoded,
     store_buf[COMMS_STORE_RECORD_HEADER_SIZE + data->body_length] = (uint8_t)(crc & 0xFFU);
     store_buf[COMMS_STORE_RECORD_HEADER_SIZE + data->body_length + 1] = (uint8_t)(crc >> 8);
 
-    if (comms_store_write(COMMS_STORE_LOG_PATH, store_buf, record_size) < 0) {
+    if (comms_store_write(FileCategory_logs, store_buf, record_size) < 0) {
         LOG_ERR("Failed to write log to LittleFS");
     }
 }
