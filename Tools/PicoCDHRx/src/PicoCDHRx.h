@@ -105,6 +105,14 @@ public:
     /** Send an unsolicited CdhModeNotification (CDH -> COMMS) with current mock state. */
     bool sendCdhModeNotification();
 
+    /**
+     * Send an unsolicited CdhLogTelemetry (CDH -> COMMS) wrapping a
+     * PDSSystemStatusResponse so COMMS_App stores it in LittleFS.
+     * If @p timestamp is 0, uses the mock Unix clock (if set via setTime) or 0.
+     */
+    bool sendCdhLogPdsSystemStatus(uint8_t version, uint32_t uptime,
+                                   uint32_t timestamp = 0);
+
     /** Print current mock CDH state (mode, uptime, Unix clock, counters) to @p out. */
     void printCdhState();
 

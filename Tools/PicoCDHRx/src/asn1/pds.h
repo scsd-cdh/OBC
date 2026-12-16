@@ -202,24 +202,24 @@ typedef struct {
 
 } PDSConverterMonitorRequest;
 
-#define ERR_PDSCONVERTERMONITORREQUEST_PLACEHOLDER		286  /*(0)*/
+#define ERR_PDSCONVERTERMONITORREQUEST_PLACEHOLDER		316  /*(0)*/
 flag PDSConverterMonitorRequest_placeholder_IsConstraintValid(const PDSConverterMonitorRequest_placeholder* pVal, int* pErrCode);
 
-#define ERR_PDSCONVERTERMONITORREQUEST		291  /**/
+#define ERR_PDSCONVERTERMONITORREQUEST		321  /**/
 flag PDSConverterMonitorRequest_IsConstraintValid(const PDSConverterMonitorRequest* pVal, int* pErrCode);
 
 void PDSConverterMonitorRequest_placeholder_Initialize(PDSConverterMonitorRequest_placeholder* pVal);
 void PDSConverterMonitorRequest_Initialize(PDSConverterMonitorRequest* pVal);
 
-#define ERR_UPER_ENCODE_PDSCONVERTERMONITORREQUEST		292  /**/
-#define ERR_UPER_ENCODE_PDSCONVERTERMONITORREQUEST_PLACEHOLDER		287  /**/
+#define ERR_UPER_ENCODE_PDSCONVERTERMONITORREQUEST		322  /**/
+#define ERR_UPER_ENCODE_PDSCONVERTERMONITORREQUEST_PLACEHOLDER		317  /**/
 #define PDSConverterMonitorRequest_REQUIRED_BYTES_FOR_ENCODING       0
 #define PDSConverterMonitorRequest_REQUIRED_BITS_FOR_ENCODING        0
 
 flag PDSConverterMonitorRequest_Encode(const PDSConverterMonitorRequest* pVal, BitStream* pBitStrm, int* pErrCode, flag bCheckConstraints);
 
-#define ERR_UPER_DECODE_PDSCONVERTERMONITORREQUEST		293  /**/
-#define ERR_UPER_DECODE_PDSCONVERTERMONITORREQUEST_PLACEHOLDER		288  /**/
+#define ERR_UPER_DECODE_PDSCONVERTERMONITORREQUEST		323  /**/
+#define ERR_UPER_DECODE_PDSCONVERTERMONITORREQUEST_PLACEHOLDER		318  /**/
 flag PDSConverterMonitorRequest_Decode(PDSConverterMonitorRequest* pVal, BitStream* pBitStrm, int* pErrCode);
 /*-- PDSRebootRequest --------------------------------------------*/
 typedef uint8_t PDSRebootRequest_placeholder;
@@ -229,24 +229,24 @@ typedef struct {
 
 } PDSRebootRequest;
 
-#define ERR_PDSREBOOTREQUEST_PLACEHOLDER		296  /*(0)*/
+#define ERR_PDSREBOOTREQUEST_PLACEHOLDER		326  /*(0)*/
 flag PDSRebootRequest_placeholder_IsConstraintValid(const PDSRebootRequest_placeholder* pVal, int* pErrCode);
 
-#define ERR_PDSREBOOTREQUEST		301  /**/
+#define ERR_PDSREBOOTREQUEST		331  /**/
 flag PDSRebootRequest_IsConstraintValid(const PDSRebootRequest* pVal, int* pErrCode);
 
 void PDSRebootRequest_placeholder_Initialize(PDSRebootRequest_placeholder* pVal);
 void PDSRebootRequest_Initialize(PDSRebootRequest* pVal);
 
-#define ERR_UPER_ENCODE_PDSREBOOTREQUEST		302  /**/
-#define ERR_UPER_ENCODE_PDSREBOOTREQUEST_PLACEHOLDER		297  /**/
+#define ERR_UPER_ENCODE_PDSREBOOTREQUEST		332  /**/
+#define ERR_UPER_ENCODE_PDSREBOOTREQUEST_PLACEHOLDER		327  /**/
 #define PDSRebootRequest_REQUIRED_BYTES_FOR_ENCODING       0
 #define PDSRebootRequest_REQUIRED_BITS_FOR_ENCODING        0
 
 flag PDSRebootRequest_Encode(const PDSRebootRequest* pVal, BitStream* pBitStrm, int* pErrCode, flag bCheckConstraints);
 
-#define ERR_UPER_DECODE_PDSREBOOTREQUEST		303  /**/
-#define ERR_UPER_DECODE_PDSREBOOTREQUEST_PLACEHOLDER		298  /**/
+#define ERR_UPER_DECODE_PDSREBOOTREQUEST		333  /**/
+#define ERR_UPER_DECODE_PDSREBOOTREQUEST_PLACEHOLDER		328  /**/
 flag PDSRebootRequest_Decode(PDSRebootRequest* pVal, BitStream* pBitStrm, int* pErrCode);
 /*-- PDSRebootResponse --------------------------------------------*/
 typedef uint8_t PDSRebootResponse_placeholder;
@@ -256,24 +256,24 @@ typedef struct {
 
 } PDSRebootResponse;
 
-#define ERR_PDSREBOOTRESPONSE_PLACEHOLDER		306  /*(0)*/
+#define ERR_PDSREBOOTRESPONSE_PLACEHOLDER		336  /*(0)*/
 flag PDSRebootResponse_placeholder_IsConstraintValid(const PDSRebootResponse_placeholder* pVal, int* pErrCode);
 
-#define ERR_PDSREBOOTRESPONSE		311  /**/
+#define ERR_PDSREBOOTRESPONSE		341  /**/
 flag PDSRebootResponse_IsConstraintValid(const PDSRebootResponse* pVal, int* pErrCode);
 
 void PDSRebootResponse_placeholder_Initialize(PDSRebootResponse_placeholder* pVal);
 void PDSRebootResponse_Initialize(PDSRebootResponse* pVal);
 
-#define ERR_UPER_ENCODE_PDSREBOOTRESPONSE		312  /**/
-#define ERR_UPER_ENCODE_PDSREBOOTRESPONSE_PLACEHOLDER		307  /**/
+#define ERR_UPER_ENCODE_PDSREBOOTRESPONSE		342  /**/
+#define ERR_UPER_ENCODE_PDSREBOOTRESPONSE_PLACEHOLDER		337  /**/
 #define PDSRebootResponse_REQUIRED_BYTES_FOR_ENCODING       0
 #define PDSRebootResponse_REQUIRED_BITS_FOR_ENCODING        0
 
 flag PDSRebootResponse_Encode(const PDSRebootResponse* pVal, BitStream* pBitStrm, int* pErrCode, flag bCheckConstraints);
 
-#define ERR_UPER_DECODE_PDSREBOOTRESPONSE		313  /**/
-#define ERR_UPER_DECODE_PDSREBOOTRESPONSE_PLACEHOLDER		308  /**/
+#define ERR_UPER_DECODE_PDSREBOOTRESPONSE		343  /**/
+#define ERR_UPER_DECODE_PDSREBOOTRESPONSE_PLACEHOLDER		338  /**/
 flag PDSRebootResponse_Decode(PDSRebootResponse* pVal, BitStream* pBitStrm, int* pErrCode);
 
 extern const asn1SccSint lfpIdPDSSystemStatusRequest;

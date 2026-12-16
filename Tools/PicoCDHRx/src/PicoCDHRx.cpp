@@ -186,6 +186,9 @@ struct Impl {
                                       const CdhCommandResponse &resp);
     uint32_t encodeCdhModeNotification(uint8_t *buf, uint32_t len,
                                        const CdhModeNotification &notif);
+    uint32_t encodeCdhLogPdsSystemStatus(uint8_t *buf, uint32_t len,
+                                         uint8_t version, uint32_t uptime,
+                                         uint32_t timestamp);
 
     bool writeFrame(const uint8_t *buf, uint32_t len, const char *name);
 };
@@ -474,11 +477,38 @@ static void handlePdsConverter(PDSConverterMonitorResponse *payload,
                int5v, reg5v, a5v, b5v, temp);
 }
 
+static void handleCdhLogTelemetry(CdhLogTelemetry *payload,
+                                  asn1_lfp_decode_data_t *data)
+{
+    Impl *self = static_cast<Impl *>(data->p_ctx);
+    if (!self || self->quiet) {
+        return;
+    }
+
+    switch (payload->data.kind) {
+    case pdsSystem_PRESENT:
+        self->line("[CDH LOG] ts=%lu src=%s pdsSystem version=%u uptime=0x%lX (%lu)",
+                   (unsigned long)payload->timestamp,
+                   systemName((uint8_t)payload->sourceId),
+                   (unsigned)payload->data.u.pdsSystem.version,
+                   (unsigned long)payload->data.u.pdsSystem.uptime,
+                   (unsigned long)payload->data.u.pdsSystem.uptime);
+        break;
+    default:
+        self->line("[CDH LOG] ts=%lu src=%s kind=%d",
+                   (unsigned long)payload->timestamp,
+                   systemName((uint8_t)payload->sourceId),
+                   (int)payload->data.kind);
+        break;
+    }
+}
+
 #define ASN1_RESPONSE_MESSAGES(X)                                              \
     X(cdhSystemId, CdhCommandRequest, handleCdhCommandRequest)                 \
     X(cdhSystemId, CdhCommandResponse, handleCdhCommandResponse)               \
     X(commsSystemId, CdhModeNotification, handleCdhModeNotification)           \
     X(commsSystemId, CdhModeNotificationAck, handleCdhModeNotificationAck)     \
+    X(commsSystemId, CdhLogTelemetry, handleCdhLogTelemetry)                   \
     X(bmsSystemId, BMSPowerStatusResponse, handleBmsPowerStatus)               \
     X(bmsSystemId, BMSTemperatureStatusResponse, handleBmsTemperature)         \
     X(pdsSystemId, PDSSystemStatusResponse, handlePdsSystemStatus)             \
@@ -859,6 +889,23 @@ uint32_t Impl::encodeCdhModeNotification(uint8_t *buf, uint32_t len,
                               CdhModeNotification, buf, len, notif);
 }
 
+uint32_t Impl::encodeCdhLogPdsSystemStatus(uint8_t *buf, uint32_t len,
+                                           uint8_t version, uint32_t uptime,
+                                           uint32_t timestamp)
+{
+    CdhLogTelemetry msg;
+    CdhLogTelemetry_Initialize(&msg);
+    msg.timestamp = (timestamp != 0) ? timestamp : mockUnixNow();
+    msg.sourceId = (SystemId)pdsSystemId;
+    msg.data.kind = pdsSystem_PRESENT;
+    msg.data.u.pdsSystem.version = version;
+    msg.data.u.pdsSystem.uptime = uptime;
+
+    /* Unsolicited log push: initiator = CDH, target = COMMS, even lfpId => dir 0. */
+    return ASN1_LFP_SERIALIZE((uint8_t)cdhSystemId, (uint8_t)commsSystemId,
+                              CdhLogTelemetry, buf, len, msg);
+}
+
 bool Impl::writeFrame(const uint8_t *buf, uint32_t len, const char *name)
 {
     if (len == 0) {
@@ -1112,6 +1159,21 @@ bool PicoCDHRx::sendCdhModeNotification()
     return self->writeFrame(buf, len, "CdhModeNotification");
 }
 
+bool PicoCDHRx::sendCdhLogPdsSystemStatus(uint8_t version, uint32_t uptime,
+                                          uint32_t timestamp)
+{
+    Impl *self = static_cast<Impl *>(impl_);
+    if (!self) {
+        return false;
+    }
+
+    uint8_t buf[ASN1_LFP_SEND_BUF_SIZE(CdhLogTelemetry)];
+    const uint32_t len = self->encodeCdhLogPdsSystemStatus(buf, sizeof(buf),
+                                                           version, uptime,
+                                                           timestamp);
+    return self->writeFrame(buf, len, "CdhLogTelemetry (pdsSystem)");
+}
+
 void PicoCDHRx::printCdhState()
 {
     Impl *self = static_cast<Impl *>(impl_);
@@ -1300,6 +1362,9 @@ bool PicoCDHRx::selfTest(Print &out)
     self->fillModeStatus(notif.status);
     len = self->encodeCdhModeNotification(buf, sizeof(buf), notif);
     runFrame("CDH mode notification", len);
+
+    len = self->encodeCdhLogPdsSystemStatus(buf, sizeof(buf), 1, 0x1234, 1700000000);
+    runFrame("CDH log telemetry (pdsSystem)", len);
 
     /* COMMS dummy requests have no ASN.1 decoder here; this proves framing only. */
     len = self->encodeDummy(buf, sizeof(buf), 0xDEADBEEF);
