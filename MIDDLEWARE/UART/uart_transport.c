@@ -46,7 +46,10 @@ static void uart_transport_irq_handler(const struct device *dev, void *user_data
         }
 
         uint32_t written = ring_buf_put(&uart_rx_ring, fifo_buffer, received);
-        // Increment the semaphore for each byte written to the ring buffer.
+        /*
+         * Increment the semaphore for each byte written to the ring buffer.
+         * Giving a semaphore wakes up the Command Task
+         */
         for (uint32_t i = 0; i < written; ++i) {
             k_sem_give(&uart_rx_available);
         }
