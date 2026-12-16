@@ -43,7 +43,7 @@ int comms_store_init(void);
  * @param category Asn1 file category to write to (file path is determined by category)
  * @param data raw data buffer to write
  * @param length length of data buffer
- * @return number of bytes written on success, negative errno on failure
+ * @return number 0 on success, negative errno on failure
  */
 int comms_store_write(FileCategory category, const uint8_t *data, size_t length);
 
@@ -63,6 +63,6 @@ int comms_store_file_size(FileCategory category, size_t *size_out);
  * @param buffer_length length of the buffer
  * @param bytes_read pointer to where the number of bytes read will be stored
  * @param actual_offset_out pointer to where the actual offset will be stored
- * @return num bytes read on success, negative errno on failure
+ * @return 0 on success, negative errno on failure
  */
 int comms_store_read_chunk(FileCategory category, size_t offset, uint8_t *buffer, size_t buffer_length, size_t *bytes_read, size_t *actual_offset_out);

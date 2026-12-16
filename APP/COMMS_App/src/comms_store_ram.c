@@ -5,8 +5,6 @@
 #include "zephyr/fs/fs.h"
 #include "zephyr/logging/log.h"
 
-/// TODO: Synchronization is not implemented yet! threads can read and write at the same time!
-
 LOG_MODULE_REGISTER(comms_store);
 
 // flash device
