@@ -69,11 +69,11 @@ static void dispatch_command(const CommsCommand *cmd, CommsResponse *resp)
     }
     case readFileChunk_PRESENT: {
         const FileChunkRequest *req = &cmd->request.u.readFileChunk;
-
-        LOG_DBG("Reading file chunk: categoryId=%d, maxBytes=%u (offset=%u ignored)",
-                (int)req->category, (unsigned int)req->maxBytes, (unsigned int)req->offset);
-
         const char *filename = file_category_to_str(req->category);
+
+        LOG_DBG("Reading file chunk from %s: categoryId=%d, maxBytes=%u, offset=%u",
+                filename, (int)req->category, (unsigned int)req->maxBytes, (unsigned int)req->offset);
+
         if (filename == NULL) {
             LOG_WRN("Invalid file category=%d (cmdId=%u)",
                     (int)req->category, (unsigned int)cmd->commandId);
@@ -96,7 +96,7 @@ static void dispatch_command(const CommsCommand *cmd, CommsResponse *resp)
         const size_t max_read = MIN((size_t)req->maxBytes, sizeof(resp->responseBody.u.fileChunk.data.arr));
         size_t bytes_read = 0;
         if (total_bytes > 0) {
-            rc = comms_store_read_chunk(req->category, resp->responseBody.u.fileChunk.data.arr, max_read, &bytes_read);
+            rc = comms_store_read_chunk(req->category, req->offset, resp->responseBody.u.fileChunk.data.arr, max_read, &bytes_read);
             if (rc == -ENODATA) {
                 /* Ring buffer is currently empty; return an empty chunk. */
                 bytes_read = 0;
@@ -122,7 +122,7 @@ static void dispatch_command(const CommsCommand *cmd, CommsResponse *resp)
 
         FileChunkResponse *chunk = &resp->responseBody.u.fileChunk;
         chunk->category = req->category;
-        chunk->offset = 0;
+        chunk->offset = req->offset;
         chunk->totalBytes = (FileChunkResponse_totalBytes)total_bytes;
         chunk->data.nCount = (int)bytes_read;
         break;

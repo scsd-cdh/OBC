@@ -351,7 +351,7 @@ static void mock_server_task(void *p1, void *p2, void *p3)
         case 4:
             cmd.request.kind = readFileChunk_PRESENT;
             cmd.request.u.readFileChunk.category = FileCategory_logs;
-            cmd.request.u.readFileChunk.offset = 0;
+            cmd.request.u.readFileChunk.offset = stream_base_offset;
             cmd.request.u.readFileChunk.maxBytes = MOCK_FILE_CHUNK_MAX_BYTES;
 
             break;

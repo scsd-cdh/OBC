@@ -17,17 +17,16 @@ FS_FSTAB_DECLARE_ENTRY(PARTITION_NODE);
 
 
 // FIXME: temporary arbitrary file cap for ring buffer based on 32KiB ram simulation size
-#define COMMS_STORE_LOG_CAPACITY (8U * 1024U)
+#define COMMS_STORE_LOG_CAPACITY (75u)
 #define COMMS_STORE_PAYLOAD_CAPACITY (8U * 1024U)
 #define COMMS_STORE_IMAGE_CAPACITY (16U * 1024U)
 
 #define COMMS_STORE_NUM_FILES 3
 
 struct comms_store_fi {
-    size_t head;
-    size_t tail;
+    size_t head_seq;
+    size_t tail_seq;
     size_t capacity;
-    size_t size;
     FileCategory category;
     const char *filename;
 };
@@ -43,10 +42,9 @@ static struct fs_mount_t *s_mountpoint = &FS_FSTAB_ENTRY(PARTITION_NODE);
 
 static void init_fi(FileCategory category, size_t capacity) 
 {
-    fis[category].head = 0;
-    fis[category].tail = 0;
+    fis[category].head_seq = 0;
+    fis[category].tail_seq = 0;
     fis[category].capacity = capacity;
-    fis[category].size = 0;
     fis[category].category = category;
     fis[category].filename = file_category_to_str(category);
 }
@@ -78,9 +76,6 @@ int comms_store_write(FileCategory category, const uint8_t *data, size_t length)
     if (fi == NULL || fi->filename == NULL) {
         return -EINVAL;
     }
-    if (fi->size + length > fi->capacity) {
-        return -ENOSPC;
-    }
 
     struct fs_file_t file;
     fs_file_t_init(&file);
@@ -91,14 +86,15 @@ int comms_store_write(FileCategory category, const uint8_t *data, size_t length)
     }
 
     // seek to tail
-    ret = fs_seek(&file, (off_t)fi->tail, FS_SEEK_SET);
+    size_t file_offset = fi->tail_seq % fi->capacity;
+    ret = fs_seek(&file, (off_t)file_offset, FS_SEEK_SET);
     if (ret < 0) {
         fs_close(&file);
         return ret;
     }
     
     // write to tail
-    size_t first = MIN(length, fi->capacity - fi->tail);
+    size_t first = MIN(length, fi->capacity - fi->tail_seq);
     ret = fs_write(&file, data, first);
     if (ret < 0) {
         fs_close(&file);
@@ -116,8 +112,11 @@ int comms_store_write(FileCategory category, const uint8_t *data, size_t length)
         }
     }
 
-    fi->tail = (fi->tail + length) % fi->capacity;
-    fi->size += length;
+    fi->tail_seq += length;
+    if (fi->tail_seq - fi->head_seq > fi->capacity) {
+        // if we wrote more than the capacity, move head forward to maintain ring buffer
+        fi->head_seq = fi->tail_seq - fi->capacity;
+    }
 
     fs_close(&file);
     return ret;
@@ -142,10 +141,7 @@ int comms_store_file_size(FileCategory category, size_t *size_out)
     return 0;
 }
 
-
-// FIXME: This works if we want to always pop when we read, but we might want to read without popping for retry. I think what makes most sense is to pop only when the ring buffer is full, or periodically
-//        another option could be to pop only when entries are successfully transmitted, sounds complicated though
-int comms_store_read_chunk(FileCategory category, uint8_t *buffer, size_t buffer_length, size_t *bytes_read)
+int comms_store_read_chunk(FileCategory category, size_t offset, uint8_t *buffer, size_t buffer_length, size_t *bytes_read)
 {
     struct comms_store_fi* fi = &fis[category];
     if (fi == NULL || fi->filename == NULL || buffer == NULL || bytes_read == NULL) {
@@ -154,15 +150,15 @@ int comms_store_read_chunk(FileCategory category, uint8_t *buffer, size_t buffer
 
     *bytes_read = 0;
 
-    if (fi->size == 0) {
-        return -ENODATA;
-    }
-
-    if (buffer_length == 0) {
+    if (buffer_length == 0 || offset >= fi->tail_seq) {
         return 0;
     }
 
-    const size_t to_read = (buffer_length < fi->size) ? buffer_length : fi->size;
+    if (offset < fi->head_seq) {
+        // requested offset is before the head, so we can only read from head
+        offset = fi->head_seq;
+    }
+
 
     struct fs_file_t file;
     fs_file_t_init(&file);
@@ -173,25 +169,26 @@ int comms_store_read_chunk(FileCategory category, uint8_t *buffer, size_t buffer
     }
 
     // seek to head
-    ret = fs_seek(&file, (off_t)fi->head, FS_SEEK_SET);
+    size_t file_offset = offset % fi->capacity;
+    ret = fs_seek(&file, (off_t)file_offset, FS_SEEK_SET);
     if (ret < 0) {
         fs_close(&file);
         return ret;
     }
 
+    const size_t to_read = MIN(buffer_length, fi->tail_seq - file_offset);
     // read from head
-    size_t first = MIN(to_read, fi->capacity - fi->head);
-    ret = fs_read(&file, buffer, first);
+    ret = fs_read(&file, buffer, to_read);
     if (ret < 0) {
         fs_close(&file);
         return ret;
     }
 
     // read the rest if needed
-    if (first < to_read) {
+    if (to_read + file_offset > fi->capacity) {
         // wrap around to the beginning of the file
         fs_seek(&file, 0, FS_SEEK_SET);
-        int second_read = fs_read(&file, buffer + first, to_read - first);
+        int second_read = fs_read(&file, buffer + ret, to_read - ret);
         if (second_read < 0) {
             fs_close(&file);
             return second_read;
@@ -201,9 +198,6 @@ int comms_store_read_chunk(FileCategory category, uint8_t *buffer, size_t buffer
 
     const size_t actual_read = (size_t)ret;
     *bytes_read = actual_read;
-    fi->head = (fi->head + actual_read) % fi->capacity;
-    fi->size -= actual_read;
-
     fs_close(&file);
     return ret;
 }

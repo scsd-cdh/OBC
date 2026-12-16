@@ -33,4 +33,4 @@ int comms_store_write(FileCategory category, const uint8_t *data, size_t length)
 
 int comms_store_file_size(FileCategory category, size_t *size_out);
 
-int comms_store_read_chunk(FileCategory category, uint8_t *buffer, size_t buffer_length, size_t *bytes_read);
+int comms_store_read_chunk(FileCategory category, size_t offset, uint8_t *buffer, size_t buffer_length, size_t *bytes_read);
