@@ -1,5 +1,7 @@
 #include "comms_store.h"
 #include <errno.h>
+#include <zephyr/kernel.h>
+#include <zephyr/sys/util.h>
 #include "zephyr/fs/fs.h"
 #include "zephyr/logging/log.h"
 
@@ -17,7 +19,7 @@ FS_FSTAB_DECLARE_ENTRY(PARTITION_NODE);
 
 
 // FIXME: temporary arbitrary file cap for ring buffer based on 32KiB ram simulation size
-#define COMMS_STORE_LOG_CAPACITY (75u)
+#define COMMS_STORE_LOG_CAPACITY (8u * 1024u)
 #define COMMS_STORE_PAYLOAD_CAPACITY (8U * 1024U)
 #define COMMS_STORE_IMAGE_CAPACITY (16U * 1024U)
 
@@ -37,8 +39,24 @@ struct comms_store_fi {
 // I'm not totally sold on any option at the moment. it's a stiff api
 static struct comms_store_fi fis[COMMS_STORE_NUM_FILES];
 
+K_MUTEX_DEFINE(s_store_mutex);
+
 // mount point
 static struct fs_mount_t *s_mountpoint = &FS_FSTAB_ENTRY(PARTITION_NODE);
+
+static struct comms_store_fi *get_fi(FileCategory category)
+{
+    const size_t idx = (size_t)category;
+    if (idx >= COMMS_STORE_NUM_FILES) {
+        return NULL;
+    }
+
+    struct comms_store_fi *fi = &fis[idx];
+    if (fi->filename == NULL || fi->capacity == 0) {
+        return NULL;
+    }
+    return fi;
+}
 
 static void init_fi(FileCategory category, size_t capacity) 
 {
@@ -51,30 +69,52 @@ static void init_fi(FileCategory category, size_t capacity)
 
 int comms_store_init(void)
 {
+    k_mutex_lock(&s_store_mutex, K_FOREVER);
+
     init_fi(FileCategory_logs, COMMS_STORE_LOG_CAPACITY);
     init_fi(FileCategory_payload, COMMS_STORE_PAYLOAD_CAPACITY);
     init_fi(FileCategory_image, COMMS_STORE_IMAGE_CAPACITY);
 
     int ret = fs_mount(s_mountpoint);
     if (ret < 0) {
+        k_mutex_unlock(&s_store_mutex);
         return ret;
     }
 
     struct fs_statvfs statbuf;
     ret = fs_statvfs(s_mountpoint->mnt_point, &statbuf);
     if (ret < 0) {
-        int umnt = fs_unmount(s_mountpoint);
+        (void)fs_unmount(s_mountpoint);
+        k_mutex_unlock(&s_store_mutex);
         return ret;
     }
 
-    return ret;
+    k_mutex_unlock(&s_store_mutex);
+    return 0;
 }
 
 int comms_store_write(FileCategory category, const uint8_t *data, size_t length)
 {
-    struct comms_store_fi* fi = &fis[category];
-    if (fi == NULL || fi->filename == NULL) {
+    if (length > 0 && data == NULL) {
         return -EINVAL;
+    }
+
+    k_mutex_lock(&s_store_mutex, K_FOREVER);
+
+    struct comms_store_fi *fi = get_fi(category);
+    if (fi == NULL) {
+        k_mutex_unlock(&s_store_mutex);
+        return -EINVAL;
+    }
+
+    if (length == 0) {
+        k_mutex_unlock(&s_store_mutex);
+        return 0;
+    }
+
+    if (length > fi->capacity) {
+        k_mutex_unlock(&s_store_mutex);
+        return -ENOSPC;
     }
 
     struct fs_file_t file;
@@ -82,6 +122,7 @@ int comms_store_write(FileCategory category, const uint8_t *data, size_t length)
 
     int ret = fs_open(&file, fi->filename, FS_O_CREATE | FS_O_WRITE);
     if (ret < 0) {
+        k_mutex_unlock(&s_store_mutex);
         return ret;
     }
 
@@ -90,25 +131,34 @@ int comms_store_write(FileCategory category, const uint8_t *data, size_t length)
     ret = fs_seek(&file, (off_t)file_offset, FS_SEEK_SET);
     if (ret < 0) {
         fs_close(&file);
+        k_mutex_unlock(&s_store_mutex);
         return ret;
     }
     
     // write to tail
-    size_t first = MIN(length, fi->capacity - fi->tail_seq);
+    size_t first = MIN(length, fi->capacity - file_offset);
     ret = fs_write(&file, data, first);
-    if (ret < 0) {
+    if (ret < 0 || (size_t)ret != first) {
         fs_close(&file);
-        return ret;
+        k_mutex_unlock(&s_store_mutex);
+        return (ret < 0) ? ret : -EIO;
     }
 
     // write the rest if needed
     if (first < length) {
         // wrap around to the beginning of the file
-        fs_seek(&file, 0, FS_SEEK_SET);
-        ret = fs_write(&file, data + first, length - first);
+        ret = fs_seek(&file, 0, FS_SEEK_SET);
         if (ret < 0) {
             fs_close(&file);
+            k_mutex_unlock(&s_store_mutex);
             return ret;
+        }
+        const size_t second = length - first;
+        ret = fs_write(&file, data + first, second);
+        if (ret < 0 || (size_t)ret != second) {
+            fs_close(&file);
+            k_mutex_unlock(&s_store_mutex);
+            return (ret < 0) ? ret : -EIO;
         }
     }
 
@@ -119,38 +169,50 @@ int comms_store_write(FileCategory category, const uint8_t *data, size_t length)
     }
 
     fs_close(&file);
-    return ret;
+    k_mutex_unlock(&s_store_mutex);
+    return 0;
 }
 
 int comms_store_file_size(FileCategory category, size_t *size_out)
 {
-    const struct comms_store_fi* fi = &fis[category];
-    if (fi == NULL || fi->filename == NULL || size_out == NULL) {
+    if (size_out == NULL) {
         return -EINVAL;
     }
 
-    const char* filename = fi->filename;
+    k_mutex_lock(&s_store_mutex, K_FOREVER);
 
-    struct fs_dirent entry;
-    int ret = fs_stat(filename, &entry);
-    if (ret < 0) {
-        return ret;
+    const struct comms_store_fi *fi = get_fi(category);
+    if (fi == NULL) {
+        k_mutex_unlock(&s_store_mutex);
+        return -EINVAL;
     }
 
-    *size_out = entry.size;
+    *size_out = fi->tail_seq - fi->head_seq;
+    k_mutex_unlock(&s_store_mutex);
     return 0;
 }
 
-int comms_store_read_chunk(FileCategory category, size_t offset, uint8_t *buffer, size_t buffer_length, size_t *bytes_read)
+int comms_store_read_chunk(FileCategory category, size_t offset, uint8_t *buffer, size_t buffer_length, size_t *bytes_read, size_t *actual_offset_out)
 {
-    struct comms_store_fi* fi = &fis[category];
-    if (fi == NULL || fi->filename == NULL || buffer == NULL || bytes_read == NULL) {
+    if (buffer == NULL || bytes_read == NULL) {
         return -EINVAL;
     }
 
     *bytes_read = 0;
 
-    if (buffer_length == 0 || offset >= fi->tail_seq) {
+    k_mutex_lock(&s_store_mutex, K_FOREVER);
+
+    struct comms_store_fi *fi = get_fi(category);
+    if (fi == NULL) {
+        k_mutex_unlock(&s_store_mutex);
+        return -EINVAL;
+    }
+
+    if (offset >= fi->tail_seq) {
+        if (actual_offset_out != NULL) {
+            *actual_offset_out = fi->tail_seq;
+        }
+        k_mutex_unlock(&s_store_mutex);
         return 0;
     }
 
@@ -159,12 +221,21 @@ int comms_store_read_chunk(FileCategory category, size_t offset, uint8_t *buffer
         offset = fi->head_seq;
     }
 
+    if (actual_offset_out != NULL) {
+        *actual_offset_out = offset;
+    }
+
+    if (buffer_length == 0) {
+        k_mutex_unlock(&s_store_mutex);
+        return 0;
+    }
 
     struct fs_file_t file;
     fs_file_t_init(&file);
 
     int ret = fs_open(&file, fi->filename, FS_O_READ);
     if (ret < 0) {
+        k_mutex_unlock(&s_store_mutex);
         return ret;
     }
 
@@ -173,31 +244,42 @@ int comms_store_read_chunk(FileCategory category, size_t offset, uint8_t *buffer
     ret = fs_seek(&file, (off_t)file_offset, FS_SEEK_SET);
     if (ret < 0) {
         fs_close(&file);
+        k_mutex_unlock(&s_store_mutex);
         return ret;
     }
 
-    const size_t to_read = MIN(buffer_length, fi->tail_seq - file_offset);
+    const size_t to_read = MIN(buffer_length, fi->tail_seq - offset);
+    const size_t first = MIN(to_read, fi->capacity - file_offset);
     // read from head
-    ret = fs_read(&file, buffer, to_read);
+    ret = fs_read(&file, buffer, first);
     if (ret < 0) {
         fs_close(&file);
+        k_mutex_unlock(&s_store_mutex);
         return ret;
     }
 
+    size_t actual_read = (size_t)ret;
+
     // read the rest if needed
-    if (to_read + file_offset > fi->capacity) {
+    if (first < to_read && actual_read == first) {
         // wrap around to the beginning of the file
-        fs_seek(&file, 0, FS_SEEK_SET);
-        int second_read = fs_read(&file, buffer + ret, to_read - ret);
+        ret = fs_seek(&file, 0, FS_SEEK_SET);
+        if (ret < 0) {
+            fs_close(&file);
+            k_mutex_unlock(&s_store_mutex);
+            return ret;
+        }
+        int second_read = fs_read(&file, buffer + first, to_read - first);
         if (second_read < 0) {
             fs_close(&file);
+            k_mutex_unlock(&s_store_mutex);
             return second_read;
         }
-        ret = ret + second_read;
+        actual_read += (size_t)second_read;
     }
 
-    const size_t actual_read = (size_t)ret;
     *bytes_read = actual_read;
     fs_close(&file);
-    return ret;
+    k_mutex_unlock(&s_store_mutex);
+    return 0;
 }

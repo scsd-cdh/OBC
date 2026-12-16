@@ -15,7 +15,7 @@
 #include "comms_store.h"
 #include "../../../MIDDLEWARE/LFP/crc.h"
 
-LOG_MODULE_REGISTER(server_mock, LOG_LEVEL_INF);
+LOG_MODULE_REGISTER(server_mock);
 
 #define MOCK_SERVER_STACK_SIZE    4096
 #define MOCK_SERVER_PRIORITY      0
@@ -28,6 +28,7 @@ LOG_MODULE_REGISTER(server_mock, LOG_LEVEL_INF);
 static uint8_t stream_buf[MOCK_STREAM_BUF_SIZE];
 static size_t stream_len = 0;
 static uint32_t stream_base_offset = 0;
+static uint32_t next_read_offset = 0;
 
 
 static inline double bms_adc_to_float(const uint16_t val) {
@@ -279,17 +280,27 @@ static void send_mock_cmd(const CommsCommand *cmd)
         LOG_HEXDUMP_DBG(chunk->data.arr, chunk->data.nCount, "file chunk data");
 
         const size_t chunk_len = (size_t)chunk->data.nCount;
+        if (chunk->offset != next_read_offset) {
+            LOG_WRN("Read offset jumped from %u to %u (wrap or reset), resetting carry-over buffer",
+                    (unsigned int)next_read_offset, (unsigned int)chunk->offset);
+            stream_len = 0;
+            stream_base_offset = chunk->offset;
+            next_read_offset = chunk->offset;
+        }
         if (chunk_len > 0) {
             if (stream_len + chunk_len > sizeof(stream_buf)) {
                 LOG_WRN("Stream carry-over buffer overflow (len=%u, chunk=%u), resetting",
                         (unsigned int)stream_len, (unsigned int)chunk_len);
-                stream_base_offset += (uint32_t)stream_len;
                 stream_len = 0;
+            }
+            if (stream_len == 0) {
+                stream_base_offset = chunk->offset;
             }
             if (chunk_len <= sizeof(stream_buf)) {
                 memcpy(stream_buf + stream_len, chunk->data.arr, chunk_len);
                 stream_len += chunk_len;
             }
+            next_read_offset = chunk->offset + (uint32_t)chunk_len;
 
             const size_t consumed = decode_stream(stream_buf, stream_len, stream_base_offset);
             if (consumed > 0) {
@@ -351,7 +362,7 @@ static void mock_server_task(void *p1, void *p2, void *p3)
         case 4:
             cmd.request.kind = readFileChunk_PRESENT;
             cmd.request.u.readFileChunk.category = FileCategory_logs;
-            cmd.request.u.readFileChunk.offset = stream_base_offset;
+            cmd.request.u.readFileChunk.offset = next_read_offset;
             cmd.request.u.readFileChunk.maxBytes = MOCK_FILE_CHUNK_MAX_BYTES;
 
             break;
