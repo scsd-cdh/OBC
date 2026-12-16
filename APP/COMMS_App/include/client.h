@@ -1,3 +1,3 @@
 #pragma once
 
-static void client_task(void * p1, void * p2, void * p3);
+void client_task(void * p1, void * p2, void * p3);
