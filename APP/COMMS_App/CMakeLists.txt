@@ -27,6 +27,7 @@ target_sources(app
 
 if(COMMS_MOCK_SERVER)
         target_sources(app PRIVATE src/server_mock.c)
+        target_compile_definitions(app PRIVATE COMMS_MOCK_SERVER=1)
 else()
         target_sources(app PRIVATE
                 src/server.c
