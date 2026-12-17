@@ -112,19 +112,7 @@ static inline void request_pds_mock_system_status(void)
         .uptime = 0xdeadbeef
     };
     pds_systemstatus_callback(&system_status, NULL);
-    uint8_t encode_buf[ASN1_LFP_SEND_BUF_SIZE(PDSSystemStatusResponse)];
-    const uint32_t size = ASN1_LFP_SERIALIZE(cdhSystemId, pdsSystemId, PDSSystemStatusResponse, encode_buf, sizeof(encode_buf), system_status);
-    if (!size)
-    {
-        LOG_WRN("Failed to serialize mock PDS system status");
-        return;
-    }
-
-    const int ret = cdh_telemetry_enqueue(encode_buf, size);
-    if (ret != 0)
-    {
-        LOG_WRN("Failed to enqueue mock PDS system status telemetry: %d", ret);
-    }
+    (void)CDH_COMMS_ENQUEUE_LOG(pdsSystemId, pdsSystem, system_status);
 }
 
 void request_pds_system_status(void) {
@@ -179,21 +167,7 @@ void request_pds_system_status(void) {
         goto unlock; // on_error already logged the reason
     }
 
-    uint8_t encode_buf[ASN1_LFP_SEND_BUF_SIZE(PDSSystemStatusResponse)];
-    int fwd_ret = cdh_comms_fwd_lfp_msg(
-        &data,
-        encode_buf,
-        sizeof(encode_buf)
-    );
-    if (fwd_ret < 0) {
-        LOG_WRN("Failed to forward PDS system status response: %d", fwd_ret);
-        goto unlock;
-    }
-
-    const int enqueue_ret = cdh_telemetry_enqueue(encode_buf, fwd_ret);
-    if (enqueue_ret != 0) {
-        LOG_WRN("Failed to queue PDS system status telemetry: %d", enqueue_ret);
-    }
+    (void)CDH_COMMS_ENQUEUE_LOG(pdsSystemId, pdsSystem, system_status);
 
 unlock:
     k_mutex_unlock(&pds_lock);
@@ -210,18 +184,8 @@ static inline void request_pds_mock_health_check(PDSCriticalTelemetry *p_pds_cri
         }
     };
     pds_healthcheck_callback(&p_pds_critical_telemetry->healthCheck, NULL);
-    uint8_t encode_buf[ASN1_LFP_SEND_BUF_SIZE(PDSHealthCheckResponse)];
-    const uint32_t size = ASN1_LFP_SERIALIZE(cdhSystemId, pdsSystemId, PDSHealthCheckResponse, encode_buf, sizeof(encode_buf), p_pds_critical_telemetry->healthCheck);
-    if (!size)
-    {
-        LOG_WRN("Failed to serialize mock PDS health check");
-        return;
-    }
-    const int ret = cdh_telemetry_enqueue(encode_buf, size);
-    if (ret != 0)
-    {
-        LOG_WRN("Failed to enqueue mock PDS health check telemetry: %d", ret);
-    }
+    (void)CDH_COMMS_ENQUEUE_LOG(pdsSystemId, pdsHealthCheck,
+                                p_pds_critical_telemetry->healthCheck);
 }
 
 bool request_pds_health_check(PDSCriticalTelemetry *p_pds_critical_telemetry) {
@@ -279,21 +243,8 @@ bool request_pds_health_check(PDSCriticalTelemetry *p_pds_critical_telemetry) {
     }
     fresh = true;
 
-    uint8_t encode_buf[ASN1_LFP_SEND_BUF_SIZE(PDSHealthCheckResponse)];
-    int fwd_ret = cdh_comms_fwd_lfp_msg(
-        &data,
-        encode_buf,
-        sizeof(encode_buf)
-    );
-    if (fwd_ret < 0) {
-        LOG_WRN("Failed to forward PDS health check response: %d", fwd_ret);
-        goto unlock;
-    }
-
-    const int enqueue_ret = cdh_telemetry_enqueue(encode_buf, fwd_ret);
-    if (enqueue_ret != 0) {
-        LOG_WRN("Failed to queue PDS health check telemetry: %d", enqueue_ret);
-    }
+    (void)CDH_COMMS_ENQUEUE_LOG(pdsSystemId, pdsHealthCheck,
+                                p_pds_critical_telemetry->healthCheck);
 
 unlock:
     k_mutex_unlock(&pds_lock);
@@ -312,18 +263,8 @@ static inline void request_pds_mock_converter_monitor(PDSCriticalTelemetry *p_pd
         .temperatureSense = MV_TO_ADC(2500U)
     };
     pds_converter_monitor_callback(&p_pds_critical_telemetry->converterMonitor, NULL);
-    uint8_t encode_buf[ASN1_LFP_SEND_BUF_SIZE(PDSConverterMonitorResponse)];
-    const uint32_t size = ASN1_LFP_SERIALIZE(cdhSystemId, pdsSystemId, PDSConverterMonitorResponse, encode_buf, sizeof(encode_buf), p_pds_critical_telemetry->converterMonitor);
-    if (!size)
-    {
-        LOG_WRN("Failed to serialize mock PDS converter monitor");
-        return;
-    }
-    const int ret = cdh_telemetry_enqueue(encode_buf, size);
-    if (ret != 0)
-    {
-        LOG_WRN("Failed to enqueue mock PDS converter monitor telemetry: %d", ret);
-    }
+    (void)CDH_COMMS_ENQUEUE_LOG(pdsSystemId, pdsConverter,
+                                p_pds_critical_telemetry->converterMonitor);
 }
 
 bool request_pds_converter_monitor(PDSCriticalTelemetry *p_pds_critical_telemetry) {
@@ -381,21 +322,8 @@ bool request_pds_converter_monitor(PDSCriticalTelemetry *p_pds_critical_telemetr
     }
     fresh = true;
 
-    uint8_t encode_buf[ASN1_LFP_SEND_BUF_SIZE(PDSConverterMonitorResponse)];
-    int fwd_ret = cdh_comms_fwd_lfp_msg(
-        &data,
-        encode_buf,
-        sizeof(encode_buf)
-    );
-    if (fwd_ret < 0) {
-        LOG_WRN("Failed to forward PDS converter monitor response: %d", fwd_ret);
-        goto unlock;
-    }
-
-    const int enqueue_ret = cdh_telemetry_enqueue(encode_buf, fwd_ret);
-    if (enqueue_ret != 0) {
-        LOG_WRN("Failed to queue PDS converter monitor telemetry: %d", enqueue_ret);
-    }
+    (void)CDH_COMMS_ENQUEUE_LOG(pdsSystemId, pdsConverter,
+                                p_pds_critical_telemetry->converterMonitor);
 
 unlock:
     k_mutex_unlock(&pds_lock);

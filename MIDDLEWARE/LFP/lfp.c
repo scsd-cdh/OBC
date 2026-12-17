@@ -4,6 +4,25 @@
 #include "crc.h"
 #include "lfp/body.h"
 
+const char *lfp_code_to_string(const lfp_code_t code) {
+    switch (code) {
+        case LFP_EOK:
+            return "LFP_EOK";
+        case LFP_EFAIL:
+            return "LFP_EFAIL";
+        case LFP_EINVAL:
+            return "LFP_EINVAL";
+        case LFP_EBUSY:
+            return "LFP_EBUSY";
+        case LFP_EOVERFLOW:
+            return "LFP_EOVERFLOW";
+        case LFP_EBADDATA:
+            return "LFP_EBADDATA";
+        default:
+            return "LFP_UNKNOWN";
+    }
+}
+
 lfp_size_or_code_t lfp_encode(
     const uint8_t initiator,
     const uint8_t target,

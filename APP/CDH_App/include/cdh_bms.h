@@ -13,12 +13,6 @@ typedef struct {
 } BMSCriticalTelemetry;
 
 /**
- * Get BMS system status over i2c. Optionally print. Optionally mocked depending on MOCK_BMS. Puts the response on the telemetry queue.
- * Not critical (it never affects the mode), so the response is decoded into a local and not returned to the caller.
- */
-void request_bms_system_status(void);
-
-/**
  * Get BMS power status over i2c. Optionally print. Optionally mocked depending on MOCK_BMS.
  * Decodes the response into p_telemetry->batteryStatus. The caller decides whether to go into safe mode
  * (see bms_power_status_requires_safe_mode()).
