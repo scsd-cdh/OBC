@@ -19,7 +19,7 @@ FS_FSTAB_DECLARE_ENTRY(PARTITION_NODE);
 // FIXME: temporary arbitrary file cap for ring buffer based on 32KiB ram simulation size
 #define COMMS_STORE_LOG_CAPACITY (8u * 1024u)
 #define COMMS_STORE_PAYLOAD_CAPACITY (8U * 1024U)
-#define COMMS_STORE_IMAGE_CAPACITY (16U * 1024U)
+#define COMMS_STORE_IMAGE_CAPACITY (15U * 1024U) // leave 1k for littlefs metadata
 
 #define COMMS_STORE_NUM_FILES 3
 
