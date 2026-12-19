@@ -381,11 +381,19 @@ static void adcs_housekeeping_callback(
   adcs_torque_command_callback(&p_payload->torqueCommand, p_data);
 }
 
+#ifdef MOCK_ADCS
+static void cdh_adcs_mock_respond_to_lfp_request(const lfp_header_t *header);
+#endif
+
 bool cdh_adcs_handle_lfp_message(
     const lfp_header_t *header,
     const uint8_t *body,
     uint16_t body_length)
 {
+#ifdef MOCK_ADCS
+  cdh_adcs_mock_respond_to_lfp_request(header);
+#endif
+
   asn1_lfp_decode_data_t data = {
     .p_on_error_cb = on_error,
     .p_header = header,
@@ -426,7 +434,7 @@ bool cdh_adcs_handle_lfp_message(
   return false;
 }
 
-void cdh_adcs_mock_respond_to_lfp_request(const lfp_header_t *header)
+static void cdh_adcs_mock_respond_to_lfp_request(const lfp_header_t *header)
 {
   if (lfp_composite_id(header) !=
       ((adcsSystemId << 8) | lfpIdADCSSunMeasurementRequest)) {
