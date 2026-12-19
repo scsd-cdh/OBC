@@ -148,8 +148,6 @@ static void command_on_message(
             header->target,
             header->endpoint,
             body_length);
-    LOG_HEXDUMP_INF(body, body_length, "Command body:");
-
     if (cdh_adcs_handle_lfp_message(header, body, body_length)) {
         return;
     }
