@@ -150,8 +150,6 @@ static void command_on_message(
             body_length);
     LOG_HEXDUMP_INF(body, body_length, "Command body:");
 
-    cdh_adcs_mock_respond_to_lfp_request(header);
-
     if (cdh_adcs_handle_lfp_message(header, body, body_length)) {
         return;
     }
