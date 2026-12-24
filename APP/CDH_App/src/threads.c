@@ -20,6 +20,7 @@ K_SEM_DEFINE(command_start_sem, 0, 1);
 #define COMMAND_RX_BACKOFF_MS    10
 
 static enum obc_mode cdh_mode = OBC_MODE_SAFE;
+static bool cdh_safe_mode_forced = true; /* Cleared only after fresh BMS status passes hysteresis. */
 K_MUTEX_DEFINE(cdh_mode_lock);
 
 static const char *cdh_mode_name(enum obc_mode mode)
@@ -46,18 +47,48 @@ static enum obc_mode cdh_get_mode(void)
     return mode;
 }
 
-static void cdh_set_mode(enum obc_mode next_mode)
+enum cdh_mode_change_authority {
+    CDH_MODE_CHANGE_COMMS,
+    CDH_MODE_CHANGE_BMS_SAFETY,
+};
+
+static bool cdh_transition_to_mode(enum obc_mode next_mode,
+                                   enum cdh_mode_change_authority authority)
 {
     k_mutex_lock(&cdh_mode_lock, K_FOREVER);
+    if (authority == CDH_MODE_CHANGE_BMS_SAFETY) {
+        if (next_mode != OBC_MODE_SAFE) {
+            k_mutex_unlock(&cdh_mode_lock);
+            return false;
+        }
+        cdh_safe_mode_forced = true;
+    } else if (cdh_safe_mode_forced && next_mode != OBC_MODE_SAFE) {
+        k_mutex_unlock(&cdh_mode_lock);
+        return false;
+    }
+
     const enum obc_mode previous_mode = cdh_mode;
     cdh_mode = next_mode;
     k_mutex_unlock(&cdh_mode_lock);
 
-    /* TODO: Broadcast mode changes to all subsystems. */
     if (previous_mode != next_mode) {
         LOG_INF("CDH mode changing from %s to %s",
                 cdh_mode_name(previous_mode), cdh_mode_name(next_mode));
+        /* TODO: Broadcast mode changes to all subsystems. */
     }
+    return true;
+}
+
+static void cdh_apply_bms_safe_mode_override(const bool requires_safe_mode)
+{
+    if (requires_safe_mode) {
+        (void)cdh_transition_to_mode(OBC_MODE_SAFE, CDH_MODE_CHANGE_BMS_SAFETY);
+        return;
+    }
+
+    k_mutex_lock(&cdh_mode_lock, K_FOREVER);
+    cdh_safe_mode_forced = false;
+    k_mutex_unlock(&cdh_mode_lock);
 }
 
 bool cdh_critical_is_safe(void)
@@ -131,12 +162,12 @@ static void cdh_mode_change_request(COMMSModeChangeRequest *request,
     const bool valid_mode =
         request->requestedMode >= OBC_MODE_BOOT &&
         request->requestedMode <= OBC_MODE_LAB;
-    if (valid_mode) {
-        cdh_set_mode((enum obc_mode)request->requestedMode);
-    }
+    const bool accepted = valid_mode &&
+        cdh_transition_to_mode((enum obc_mode)request->requestedMode,
+                               CDH_MODE_CHANGE_COMMS);
 
     const COMMSModeChangeResponse response = {
-        .accepted = valid_mode,
+        .accepted = accepted,
         .currentMode = cdh_get_mode(),
     };
     uint8_t response_buffer[ASN1_LFP_SEND_BUF_SIZE(COMMSModeChangeResponse)];
@@ -189,19 +220,24 @@ static void command_on_error(lfp_code_t reason, void *user_data)
 }
 
 /**
- * Poll BMS power status. Mode changes are requested by COMMS, not inferred here.
+ * Poll BMS power status and enforce its SAFE-mode override. Other mode changes
+ * are requested by COMMS.
  */
 static inline void cdh_critical_poll_bms_power(CriticalTelemetryResponse *p_critical_telemetry,
                                               CriticalTelemetryResponseValidity *p_validity)
 {
     p_validity->battery_response_ok =
         request_bms_power_status(&p_critical_telemetry->bms_critical_telemetry);
-    if (!p_validity->battery_response_ok) {
+    if (p_validity->battery_response_ok) {
+        const bool requires_safe_mode = bms_power_status_requires_safe_mode(
+            &p_critical_telemetry->bms_critical_telemetry.batteryStatus,
+            cdh_critical_is_safe());
+        cdh_apply_bms_safe_mode_override(requires_safe_mode);
+    } else {
         LOG_WRN("No valid BMS power status this cycle; keeping current mode");
     }
 
-    /* TODO: Determine how ConOps system-fault Safe Mode conditions are reported to COMMS,
-     * and whether they require an immediate mode-change request. */
+    /* TODO: Determine which additional ConOps system faults should activate the CDH SAFE override. */
 }
 
 static inline void request_all_critical_telemetry(CriticalTelemetryResponse* p_critical_telemetry,
@@ -228,7 +264,7 @@ static inline void interpret_critical_telemetry(CriticalTelemetryResponse* p_cri
                                                 CriticalTelemetryResponseValidity* p_critical_telemetry_response_validity)
 {
     //TODO
-    //Interpret telemetry here without changing the mode requested by COMMS.
+    //Interpret telemetry here without changing the mode; the BMS SAFE override runs separately.
     switch (cdh_get_mode())
     {
         case OBC_MODE_DETUMBLING:
@@ -304,7 +340,7 @@ static void command_thread(void *p1, void *p2, void *p3)
 /*
  * Critical Loop (High Priority)
  * Sequentially poll peripheral boards for critical telemetry.
- * Mode of Operation is controlled by mode-change requests from COMMS.
+ * CDH may force SAFE from BMS status; COMMS requests other mode changes.
  */
 static void critical_thread(void *p1, void *p2, void *p3)
 {
