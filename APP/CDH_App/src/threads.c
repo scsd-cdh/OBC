@@ -53,6 +53,7 @@ static void cdh_set_mode(enum obc_mode next_mode)
     cdh_mode = next_mode;
     k_mutex_unlock(&cdh_mode_lock);
 
+    /* TODO: Broadcast mode changes to all subsystems. */
     if (previous_mode != next_mode) {
         LOG_INF("CDH mode changing from %s to %s",
                 cdh_mode_name(previous_mode), cdh_mode_name(next_mode));
@@ -198,6 +199,9 @@ static inline void cdh_critical_poll_bms_power(CriticalTelemetryResponse *p_crit
     if (!p_validity->battery_response_ok) {
         LOG_WRN("No valid BMS power status this cycle; keeping current mode");
     }
+
+    /* TODO: Determine how ConOps system-fault Safe Mode conditions are reported to COMMS,
+     * and whether they require an immediate mode-change request. */
 }
 
 static inline void request_all_critical_telemetry(CriticalTelemetryResponse* p_critical_telemetry,
