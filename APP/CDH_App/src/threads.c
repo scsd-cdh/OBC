@@ -6,6 +6,9 @@
 #include "uart/uart_transport.h"
 #include <string.h>
 
+#include <asn1/comms.h>
+#include <asn1/_systems.h>
+#include <asn1_lfp.h>
 #include "lfp/stream.h"
 
 LOG_MODULE_REGISTER(cdh_threads);
@@ -16,25 +19,49 @@ K_SEM_DEFINE(command_start_sem, 0, 1);
 #define COMMAND_BODY_BUFFER_SIZE 256
 #define COMMAND_RX_BACKOFF_MS    10
 
-static enum cdh_mode cdh_mode = CDH_MODE_BOOT;
+static enum obc_mode cdh_mode = OBC_MODE_SAFE;
+K_MUTEX_DEFINE(cdh_mode_lock);
 
-static void cdh_set_mode(enum cdh_mode next_mode)
+static const char *cdh_mode_name(enum obc_mode mode)
 {
-    if (cdh_mode == next_mode) {
-        return;
+    switch (mode) {
+    case OBC_MODE_BOOT: return "BOOT";
+    case OBC_MODE_SAFE: return "SAFE";
+    case OBC_MODE_DETUMBLING: return "DETUMBLING";
+    case OBC_MODE_STANDBY: return "STANDBY";
+    case OBC_MODE_COMMS: return "COMMS";
+    case OBC_MODE_BEACONING: return "BEACONING";
+    case OBC_MODE_IMAGING: return "IMAGING";
+    case OBC_MODE_INFERENCE: return "INFERENCE";
+    case OBC_MODE_LAB: return "LAB";
+    default: return "INVALID";
     }
+}
 
-    LOG_INF("CDH mode changing from %s to %s",
-        cdh_mode == CDH_MODE_SAFE ? "SAFE" : "STANDBY",
-        next_mode == CDH_MODE_SAFE ? "SAFE" : "STANDBY");
+static enum obc_mode cdh_get_mode(void)
+{
+    k_mutex_lock(&cdh_mode_lock, K_FOREVER);
+    const enum obc_mode mode = cdh_mode;
+    k_mutex_unlock(&cdh_mode_lock);
+    return mode;
+}
+
+static void cdh_set_mode(enum obc_mode next_mode)
+{
+    k_mutex_lock(&cdh_mode_lock, K_FOREVER);
+    const enum obc_mode previous_mode = cdh_mode;
     cdh_mode = next_mode;
+    k_mutex_unlock(&cdh_mode_lock);
 
-    /* TODO: Communicate mode changes to subsystems */
+    if (previous_mode != next_mode) {
+        LOG_INF("CDH mode changing from %s to %s",
+                cdh_mode_name(previous_mode), cdh_mode_name(next_mode));
+    }
 }
 
 bool cdh_critical_is_safe(void)
 {
-    return cdh_mode == CDH_MODE_SAFE;
+    return cdh_get_mode() == OBC_MODE_SAFE;
 }
 
 K_MSGQ_DEFINE(telemetry_queue, sizeof(struct cdh_telemetry_message),
@@ -77,15 +104,54 @@ static bool command_on_header(const lfp_header_t *header, void *user_data)
 {
     ARG_UNUSED(user_data);
 
-    LOG_DBG("Command header: length=%d initiator=%d target=%d endpoint=%d",
-            header->encoded_length,
-            header->initiator,
-            header->target,
-            header->endpoint);
+    const bool accepted =
+        header->initiator == commsSystemId &&
+        header->target == cdhSystemId &&
+        header->direction == LFP_DIRECTION_REQUEST &&
+        header->endpoint == (lfpIdCOMMSModeChangeRequest & 0xFE);
+    if (!accepted) {
+        LOG_WRN("Rejecting command header: initiator=%u target=%u endpoint=%u direction=%u",
+                header->initiator, header->target, header->endpoint, header->direction);
+    }
+    return accepted;
+}
 
-    /* TODO: reject frames not addressed to the CDH (check lfp/stream.h for
-     * what returning false does to the parser before relying on it). */
-    return true;
+static void command_asn1_error(int error_code, const asn1_lfp_decode_data_t *data)
+{
+    ARG_UNUSED(data);
+    LOG_WRN("Mode request ASN.1 decode failed: %d", error_code);
+}
+
+static void cdh_mode_change_request(COMMSModeChangeRequest *request,
+                                    asn1_lfp_decode_data_t *data)
+{
+    ARG_UNUSED(data);
+
+    const bool valid_mode =
+        request->requestedMode >= OBC_MODE_BOOT &&
+        request->requestedMode <= OBC_MODE_LAB;
+    if (valid_mode) {
+        cdh_set_mode((enum obc_mode)request->requestedMode);
+    }
+
+    const COMMSModeChangeResponse response = {
+        .accepted = valid_mode,
+        .currentMode = cdh_get_mode(),
+    };
+    uint8_t response_buffer[ASN1_LFP_SEND_BUF_SIZE(COMMSModeChangeResponse)];
+    const uint32_t response_size = ASN1_LFP_SERIALIZE(
+        commsSystemId, cdhSystemId, COMMSModeChangeResponse,
+        response_buffer, sizeof(response_buffer), response);
+    if (response_size == 0) {
+        LOG_ERR("Failed to serialize mode change confirmation: asn1=%d lfp=%d",
+                ASN1_LFP_ERROR_CODE.asn1, ASN1_LFP_ERROR_CODE.lfp);
+        return;
+    }
+
+    const int ret = uart_transport_write(transmitter, response_buffer, response_size);
+    if (ret < 0) {
+        LOG_ERR("Failed to send mode change confirmation: %d", ret);
+    }
 }
 
 static void command_on_message(
@@ -97,12 +163,16 @@ static void command_on_message(
 {
     ARG_UNUSED(user_data);
 
-    LOG_INF("Command received: initiator=%d target=%d endpoint=%d body_length=%u",
-            header->initiator,
-            header->target,
-            header->endpoint,
-            body_length);
-    LOG_HEXDUMP_INF(body, body_length, "Command body:");
+    asn1_lfp_decode_data_t data = {
+        .p_header = header,
+        .p_body = body,
+        .body_length = body_length,
+        .p_on_error_cb = command_asn1_error,
+    };
+    if (!ASN1_LFP_HANDLE_MSG(data, cdhSystemId, COMMSModeChangeRequest,
+                             cdh_mode_change_request)) {
+        LOG_WRN("Received an unsupported COMMS command endpoint: %u", header->endpoint);
+    }
 }
 
 static void command_on_error(lfp_code_t reason, void *user_data)
@@ -118,31 +188,16 @@ static void command_on_error(lfp_code_t reason, void *user_data)
 }
 
 /**
- * Apply the BMS power status to the CDH mode. Only call with a freshly decoded response.
+ * Poll BMS power status. Mode changes are requested by COMMS, not inferred here.
  */
-static inline void cdh_critical_evaluate_bms_power(const BMSPowerStatusResponse *p_status)
+static inline void cdh_critical_poll_bms_power(CriticalTelemetryResponse *p_critical_telemetry,
+                                              CriticalTelemetryResponseValidity *p_validity)
 {
-    const bool enter_safe_mode = bms_power_status_requires_safe_mode(p_status, cdh_critical_is_safe());
-    cdh_set_mode(enter_safe_mode ? CDH_MODE_SAFE : CDH_MODE_STANDBY);
-}
-
-static inline void cdh_critical_safe_mode_check(CriticalTelemetryResponse *p_critical_telemetry,
-                                                CriticalTelemetryResponseValidity *p_critical_telemetry_response_validity)
-{
-    CriticalTelemetryResponse* p_response = p_critical_telemetry;
-    CriticalTelemetryResponseValidity* p_validity = p_critical_telemetry_response_validity;
-
-    p_validity->battery_response_ok = request_bms_power_status(&p_response->bms_critical_telemetry);
-    if (p_validity->battery_response_ok) {
-        //Battery level takes highest importance when determining mode switching
-        cdh_critical_evaluate_bms_power(&p_response->bms_critical_telemetry.batteryStatus);
-    } else {
+    p_validity->battery_response_ok =
+        request_bms_power_status(&p_critical_telemetry->bms_critical_telemetry);
+    if (!p_validity->battery_response_ok) {
         LOG_WRN("No valid BMS power status this cycle; keeping current mode");
     }
-    /* TODO: ConOps references System Faults as a condition to enter Safe Mode
-     * Check what that means and see if we need to react immediately or do it seperately
-     */
-
 }
 
 static inline void request_all_critical_telemetry(CriticalTelemetryResponse* p_critical_telemetry,
@@ -169,22 +224,25 @@ static inline void interpret_critical_telemetry(CriticalTelemetryResponse* p_cri
                                                 CriticalTelemetryResponseValidity* p_critical_telemetry_response_validity)
 {
     //TODO
-    //Safe Mode shall be handled directly from critical_thread
-    switch (cdh_mode)
+    //Interpret telemetry here without changing the mode requested by COMMS.
+    switch (cdh_get_mode())
     {
-        case CDH_MODE_DETUMBLING:
+        case OBC_MODE_DETUMBLING:
             break;
-            case CDH_MODE_STANDBY:
+        case OBC_MODE_STANDBY:
             break;
-        case CDH_MODE_COMMS:
+        case OBC_MODE_COMMS:
             break;
-        case CDH_MODE_BEACONING:
+        case OBC_MODE_BEACONING:
             break;
-        case CDH_MODE_IMAGING:
+        case OBC_MODE_IMAGING:
             break;
-        case CDH_MODE_INFERENCE:
+        case OBC_MODE_INFERENCE:
             break;
-        case CDH_MODE_LAB:
+        case OBC_MODE_LAB:
+            break;
+        case OBC_MODE_BOOT:
+        case OBC_MODE_SAFE:
             break;
     }
 }
@@ -241,8 +299,8 @@ static void command_thread(void *p1, void *p2, void *p3)
 
 /*
  * Critical Loop (High Priority)
- * Sequentially poll each peripheral boards for critical telemetry that dictate the satellite’s mode of operation
- * Mode of Operation is updated within the critial loop
+ * Sequentially poll peripheral boards for critical telemetry.
+ * Mode of Operation is controlled by mode-change requests from COMMS.
  */
 static void critical_thread(void *p1, void *p2, void *p3)
 {
@@ -255,7 +313,7 @@ static void critical_thread(void *p1, void *p2, void *p3)
         CriticalTelemetryResponse critical_telemetry = {0};
         CriticalTelemetryResponseValidity critical_telemetry_response_validity= {FALSE};
 
-        cdh_critical_safe_mode_check(&critical_telemetry, &critical_telemetry_response_validity);
+        cdh_critical_poll_bms_power(&critical_telemetry, &critical_telemetry_response_validity);
         if (cdh_critical_is_safe()) {
             LOG_DBG("CDH is in SAFE mode; skipping non-BMS critical telemetry");
             k_sleep(K_MSEC(CRITICAL_PERIOD_MS));
@@ -301,7 +359,6 @@ static void telemetry_thread(void *p1, void *p2, void *p3)
 
 void cdh_command_start(void)
 {
-    cdh_mode = CDH_MODE_SAFE;
     k_sem_give(&command_start_sem);
 }
 

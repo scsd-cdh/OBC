@@ -5,7 +5,7 @@
 
 /*-- PDSCriticalTelemetry ---------------------------------------------------*/
 /**
- * Latest PDS responses that can affect the CDH mode. Filled in place by the request_pds_* functions below.
+ * Latest PDS responses sampled by the CDH critical thread.
  */
 typedef struct {
     PDSConverterMonitorResponse converterMonitor;

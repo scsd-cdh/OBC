@@ -46,5 +46,6 @@ add_custom_command(
         COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_BINARY_DIR}/icd.css ${CMAKE_CURRENT_LIST_DIR}/../_asn1/icd.css
 )
 target_include_directories(app PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/../include
         ${CMAKE_CURRENT_SOURCE_DIR}/../../MIDDLEWARE/UART/include
 )

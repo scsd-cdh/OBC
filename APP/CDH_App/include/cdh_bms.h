@@ -5,7 +5,7 @@
 
 /*-- BMSCriticalTelemetry ---------------------------------------------------*/
 /**
- * Latest BMS responses that can affect the CDH mode. Filled in place by the request_bms_* functions below.
+ * Latest BMS responses sampled by the CDH critical thread.
  */
 typedef struct {
     BMSPowerStatusResponse batteryStatus;
@@ -20,12 +20,10 @@ void request_bms_system_status(void);
 
 /**
  * Get BMS power status over i2c. Optionally print. Optionally mocked depending on MOCK_BMS.
- * Decodes the response into p_telemetry->batteryStatus. The caller decides whether to go into safe mode
- * (see bms_power_status_requires_safe_mode()).
+ * Decodes the response into p_telemetry->batteryStatus. Mode changes are requested by COMMS.
  * If not in safe mode, puts the response on the telemetry queue.
  *
- * @returns true if p_telemetry->batteryStatus now holds a freshly decoded response, false otherwise
- *          (in which case it must NOT be used to make mode decisions).
+ * @returns true if p_telemetry->batteryStatus now holds a freshly decoded response, false otherwise.
  */
 bool request_bms_power_status(BMSCriticalTelemetry *p_telemetry);
 

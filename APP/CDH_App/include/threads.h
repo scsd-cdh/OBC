@@ -4,6 +4,7 @@
 
 #include <cdh_bms.h>
 #include <cdh_pds.h>
+#include <obc_mode.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -28,18 +29,6 @@
 #define MV_TO_ADC(mv)  ((uint32_t)(((uint32_t)(mv)  * BMS_SENSE_GAIN_NUM * 4096U) / (BMS_SENSE_GAIN_DEN * BMS_VREF_MV)))
 #define ADC_TO_MV(adc) ((uint32_t)(((uint32_t)(adc) * BMS_VREF_MV * BMS_SENSE_GAIN_DEN) / (4096U * BMS_SENSE_GAIN_NUM)))
 
-enum cdh_mode {
-    CDH_MODE_BOOT,
-    CDH_MODE_SAFE,
-    CDH_MODE_DETUMBLING,
-    CDH_MODE_STANDBY,
-    CDH_MODE_COMMS,
-    CDH_MODE_BEACONING,
-    CDH_MODE_IMAGING,
-    CDH_MODE_INFERENCE,
-    CDH_MODE_LAB
-};
-
 /**
  *  telemetry message stored in the shared queue between the telemetry and critical threads.
  */
@@ -49,7 +38,7 @@ struct cdh_telemetry_message {
 };
 
 /**
- *  critical telemetry used to dictate the mode of operation of the satellite.
+ *  critical telemetry sampled by the critical thread.
  *  Owned by the critical thread; each request_*() call decodes straight into its member.
  */
 typedef struct {
