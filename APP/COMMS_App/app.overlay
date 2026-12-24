@@ -42,7 +42,7 @@
 
 &uart2 {
 	status = "okay";
-	current-speed = <9600>;
+	current-speed = <115200>;
 
 	pinctrl-0 = <&uart2_default>;
 	pinctrl-names = "default";

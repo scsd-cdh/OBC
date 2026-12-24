@@ -11,10 +11,12 @@
 #include <zephyr/kernel.h>
 #include <zephyr/logging/log.h>
 #include <zephyr/sys/printk.h>
+#include <zephyr/device.h>
 
 #include "main.h"
 #include "client.h"
 #include "server.h"
+#include "uart/uart_transport.h"
 
 
 LOG_MODULE_REGISTER(main);
@@ -65,6 +67,13 @@ K_THREAD_DEFINE(p_router_thread, 2048,
 int main(int argc, char * argv[]) {
 
 	LOG_INF("Starting main");
+
+	const struct device *cdh_uart = DEVICE_DT_GET(DT_ALIAS(uart2));
+	const int ret = uart_transport_open(cdh_uart);
+	if (ret != 0) {
+		LOG_ERR("Failed to open CDH UART link: %d", ret);
+		return ret;
+	}
 
     LOG_INF("Initialising CSP");
 

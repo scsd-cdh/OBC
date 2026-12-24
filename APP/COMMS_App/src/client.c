@@ -25,7 +25,7 @@ void client_task(void * p1, void * p2, void * p3) {
     LOG_INF("Client task started");
 
     // Add interface
-    const char * kiss_device = DEVICE_DT_NAME(DT_ALIAS(uart2));
+    const char * kiss_device = DEVICE_DT_NAME(DT_ALIAS(uart4));
 
     csp_iface_t * client_iface = NULL;
     csp_usart_conf_t conf = {

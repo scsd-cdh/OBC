@@ -50,7 +50,7 @@ void server_task(void * p1, void * p2, void * p3) {
     LOG_INF("Server task started");
 
     // Add interface
-    const char * kiss_device = DEVICE_DT_NAME(DT_ALIAS(uart2));
+    const char * kiss_device = DEVICE_DT_NAME(DT_ALIAS(uart4));
 
     csp_iface_t * server_iface = NULL;
     csp_usart_conf_t conf = {
