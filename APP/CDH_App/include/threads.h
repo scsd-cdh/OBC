@@ -30,6 +30,15 @@
 #define ADC_TO_MV(adc) ((uint32_t)(((uint32_t)(adc) * BMS_VREF_MV * BMS_SENSE_GAIN_DEN) / (4096U * BMS_SENSE_GAIN_NUM)))
 
 /**
+ * specific authorities that have control over mode changes
+ */
+enum cdh_mode_change_authority {
+    CDH_MODE_CHANGE_COMMS,
+    CDH_MODE_CHANGE_BMS_SAFETY,
+    CDH_MODE_CHANGE_CRITICAL_TELEMETRY
+};
+
+/**
  *  telemetry message stored in the shared queue between the telemetry and critical threads.
  */
 struct cdh_telemetry_message {

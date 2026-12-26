@@ -39,7 +39,7 @@ static const char *cdh_mode_name(enum obc_mode mode)
     }
 }
 
-static enum obc_mode cdh_get_mode(void)
+static inline enum obc_mode cdh_get_mode(void)
 {
     k_mutex_lock(&cdh_mode_lock, K_FOREVER);
     const enum obc_mode mode = cdh_mode;
@@ -47,13 +47,14 @@ static enum obc_mode cdh_get_mode(void)
     return mode;
 }
 
-enum cdh_mode_change_authority {
-    CDH_MODE_CHANGE_COMMS,
-    CDH_MODE_CHANGE_BMS_SAFETY,
-};
+static inline void cdh_update_mode_control(const enum obc_mode new_mode)
+{
+    // TODO: From the new_mode determine what boards the OBC should still interface with
+}
 
-static bool cdh_transition_to_mode(enum obc_mode next_mode,
-                                   enum cdh_mode_change_authority authority)
+
+static bool cdh_transition_to_mode(const enum obc_mode next_mode,
+                                   const enum cdh_mode_change_authority authority)
 {
     k_mutex_lock(&cdh_mode_lock, K_FOREVER);
     if (authority == CDH_MODE_CHANGE_BMS_SAFETY) {
@@ -62,7 +63,9 @@ static bool cdh_transition_to_mode(enum obc_mode next_mode,
             return false;
         }
         cdh_safe_mode_forced = true;
-    } else if (cdh_safe_mode_forced && next_mode != OBC_MODE_SAFE) {
+    } 
+
+    else if (cdh_safe_mode_forced && next_mode != OBC_MODE_SAFE) {
         k_mutex_unlock(&cdh_mode_lock);
         return false;
     }
@@ -74,12 +77,12 @@ static bool cdh_transition_to_mode(enum obc_mode next_mode,
     if (previous_mode != next_mode) {
         LOG_INF("CDH mode changing from %s to %s",
                 cdh_mode_name(previous_mode), cdh_mode_name(next_mode));
-        /* TODO: Broadcast mode changes to all subsystems. */
+        cdh_update_mode_control(next_mode);
     }
     return true;
 }
 
-static void cdh_apply_bms_safe_mode_override(const bool requires_safe_mode)
+static inline void cdh_apply_bms_safe_mode_override(const bool requires_safe_mode)
 {
     if (requires_safe_mode) {
         (void)cdh_transition_to_mode(OBC_MODE_SAFE, CDH_MODE_CHANGE_BMS_SAFETY);
@@ -91,7 +94,7 @@ static void cdh_apply_bms_safe_mode_override(const bool requires_safe_mode)
     k_mutex_unlock(&cdh_mode_lock);
 }
 
-bool cdh_critical_is_safe(void)
+inline bool cdh_critical_is_safe(void)
 {
     return cdh_get_mode() == OBC_MODE_SAFE;
 }
@@ -240,7 +243,7 @@ static inline void cdh_critical_poll_bms_power(CriticalTelemetryResponse *p_crit
     /* TODO: Determine which additional ConOps system faults should activate the CDH SAFE override. */
 }
 
-static inline void request_all_critical_telemetry(CriticalTelemetryResponse* p_critical_telemetry,
+static inline void cdh_request_all_critical_telemetry(CriticalTelemetryResponse* p_critical_telemetry,
                                                   CriticalTelemetryResponseValidity* p_critical_telemetry_response_validity)
 {
     CriticalTelemetryResponse* p_response = p_critical_telemetry;
@@ -260,11 +263,15 @@ static inline void request_all_critical_telemetry(CriticalTelemetryResponse* p_c
 
 }
 
-static inline void interpret_critical_telemetry(CriticalTelemetryResponse* p_critical_telemetry,
-                                                CriticalTelemetryResponseValidity* p_critical_telemetry_response_validity)
+static inline void cdh_interpret_critical_telemetry(const CriticalTelemetryResponse* p_critical_telemetry,
+                                                const CriticalTelemetryResponseValidity* p_critical_telemetry_response_validity)
 {
     //TODO
     //Interpret telemetry here without changing the mode; the BMS SAFE override runs separately.
+
+    //Intentionally out of range
+    //new_mode becoming a valid mode within switch case indicates mode switch
+    enum obc_mode new_mode = 99;
     switch (cdh_get_mode())
     {
         case OBC_MODE_DETUMBLING:
@@ -284,6 +291,10 @@ static inline void interpret_critical_telemetry(CriticalTelemetryResponse* p_cri
         case OBC_MODE_BOOT:
         case OBC_MODE_SAFE:
             break;
+    }
+
+    if(new_mode >= OBC_MODE_BOOT && new_mode <= OBC_MODE_LAB){
+        cdh_transition_to_mode(new_mode, CDH_MODE_CHANGE_CRITICAL_TELEMETRY);
     }
 }
 
@@ -360,8 +371,8 @@ static void critical_thread(void *p1, void *p2, void *p3)
             continue;
         }
 
-        request_all_critical_telemetry(&critical_telemetry, &critical_telemetry_response_validity);
-        interpret_critical_telemetry(&critical_telemetry, &critical_telemetry_response_validity);
+        cdh_request_all_critical_telemetry(&critical_telemetry, &critical_telemetry_response_validity);
+        cdh_interpret_critical_telemetry(&critical_telemetry, &critical_telemetry_response_validity);
 
         LOG_DBG("Critical thread sleeping for %d seconds", CRITICAL_PERIOD_MS / 1000);
         k_sleep(K_MSEC(CRITICAL_PERIOD_MS));
