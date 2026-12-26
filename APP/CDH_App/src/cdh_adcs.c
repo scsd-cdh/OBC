@@ -311,6 +311,7 @@ void request_adcs_set_tle(const char *line1, const char *line2)
                       "ADCSSetTLEResponse");
 }
 
+#ifdef MOCK_ADCS
 static void adcs_uart_test_thread(
     const void *p1,
     const void *p2,
@@ -372,6 +373,7 @@ K_THREAD_DEFINE(adcs_uart_test_thread_id,
                 3,
                 0,
                 0);
+#endif
 
 static void on_error(int error_code, const struct asn1_lfp_decode_data_t *p_data)
 {
