@@ -103,9 +103,7 @@ static void command_on_message(
             header->target,
             header->endpoint,
             body_length);
-    if (cdh_adcs_handle_lfp_message(header, body, body_length)) {
-        return;
-    }
+    cdh_adcs_handle_lfp_message(header, body, body_length);
 }
 
 static void command_on_error(lfp_code_t reason, void *user_data)

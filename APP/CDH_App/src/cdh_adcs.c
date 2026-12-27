@@ -48,6 +48,9 @@ static const struct device *const adcs_uart =
 K_MUTEX_DEFINE(adcs_uart_tx_lock);
 K_MUTEX_DEFINE(adcs_request_lock);
 K_SEM_DEFINE(adcs_response_received, 0, 1);
+
+ /* NOTE: Shared with command_thread, atomic access avoids a separate mutex for this response match. */  
+
 static atomic_t expected_adcs_response;
 
 static bool adcs_request_begin(uint8_t response_id)
@@ -311,7 +314,6 @@ void request_adcs_set_tle(const char *line1, const char *line2)
                       "ADCSSetTLEResponse");
 }
 
-#ifdef MOCK_ADCS
 static void adcs_uart_test_thread(
     const void *p1,
     const void *p2,
@@ -373,7 +375,6 @@ K_THREAD_DEFINE(adcs_uart_test_thread_id,
                 3,
                 0,
                 0);
-#endif
 
 static void on_error(int error_code, const struct asn1_lfp_decode_data_t *p_data)
 {
