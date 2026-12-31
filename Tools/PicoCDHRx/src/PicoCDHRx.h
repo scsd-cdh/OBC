@@ -72,9 +72,6 @@ public:
      * requests are sent by the initiator, responses by the target system.
      */
 
-    /** Send the same COMMSDummyRequest that CDH_Rx/src/main.c sends. */
-    bool sendDummyRequest(uint32_t placeholder = 0xDEADBEEF);
-
     bool sendBmsPowerStatus(const PicoBmsPowerStatus &status);
     bool sendBmsTemperatureStatus(const int32_t thermistors[8]);
     bool sendPdsSystemStatus(uint8_t version, uint32_t uptime);

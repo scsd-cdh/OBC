@@ -15,8 +15,6 @@ messages for testing a receiver without a CDH_App board.
 - Decodes and prints `BMSSystemStatusResponse`, `BMSPowerStatusResponse`,
   `BMSTemperatureStatusResponse`, `PDSSystemStatusResponse`,
   `PDSHealthCheckResponse`, and `PDSConverterMonitorResponse`.
-- Sends the same `COMMSDummyRequest` as `CDH_Rx/src/main.c` every 3 seconds
-  (COMMS initiator → CDH target).
 - Prints LFP stream errors, the last UART bytes, and an ASN.1 error line.
 - Includes a no-hardware `selfTest()` that encodes every message, parses it
   through the real LFP stream decoder, verifies ASN.1 decoding, and checks that

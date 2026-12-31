@@ -1032,33 +1032,6 @@ flag CommsCommand_Encode(const CommsCommand* pVal, BitStream* pBitStrm, int* pEr
 #define ERR_UPER_DECODE_COMMSCOMMAND_COMMANDID_2		908  /**/
 #define ERR_UPER_DECODE_COMMSCOMMAND_REQUEST		913  /**/
 flag CommsCommand_Decode(CommsCommand* pVal, BitStream* pBitStrm, int* pErrCode);
-/*-- COMMSDummyRequest --------------------------------------------*/
-typedef uint32_t COMMSDummyRequest_placeholder;
-
-typedef struct {
-    COMMSDummyRequest_placeholder placeholder;
-
-} COMMSDummyRequest;
-
-#define ERR_COMMSDUMMYREQUEST_PLACEHOLDER		921  /*(0..4294967295)*/
-flag COMMSDummyRequest_placeholder_IsConstraintValid(const COMMSDummyRequest_placeholder* pVal, int* pErrCode);
-
-#define ERR_COMMSDUMMYREQUEST		926  /**/
-flag COMMSDummyRequest_IsConstraintValid(const COMMSDummyRequest* pVal, int* pErrCode);
-
-void COMMSDummyRequest_placeholder_Initialize(COMMSDummyRequest_placeholder* pVal);
-void COMMSDummyRequest_Initialize(COMMSDummyRequest* pVal);
-
-#define ERR_UPER_ENCODE_COMMSDUMMYREQUEST		927  /**/
-#define ERR_UPER_ENCODE_COMMSDUMMYREQUEST_PLACEHOLDER		922  /**/
-#define COMMSDummyRequest_REQUIRED_BYTES_FOR_ENCODING       4
-#define COMMSDummyRequest_REQUIRED_BITS_FOR_ENCODING        32
-
-flag COMMSDummyRequest_Encode(const COMMSDummyRequest* pVal, BitStream* pBitStrm, int* pErrCode, flag bCheckConstraints);
-
-#define ERR_UPER_DECODE_COMMSDUMMYREQUEST		928  /**/
-#define ERR_UPER_DECODE_COMMSDUMMYREQUEST_PLACEHOLDER		923  /**/
-flag COMMSDummyRequest_Decode(COMMSDummyRequest* pVal, BitStream* pBitStrm, int* pErrCode);
 /*-- PayloadEntryBody --------------------------------------------*/
 typedef uint8_t PayloadEntryBody_placeholder;
 
@@ -1067,24 +1040,24 @@ typedef struct {
 
 } PayloadEntryBody;
 
-#define ERR_PAYLOADENTRYBODY_PLACEHOLDER		931  /*(0)*/
+#define ERR_PAYLOADENTRYBODY_PLACEHOLDER		921  /*(0)*/
 flag PayloadEntryBody_placeholder_IsConstraintValid(const PayloadEntryBody_placeholder* pVal, int* pErrCode);
 
-#define ERR_PAYLOADENTRYBODY		936  /**/
+#define ERR_PAYLOADENTRYBODY		926  /**/
 flag PayloadEntryBody_IsConstraintValid(const PayloadEntryBody* pVal, int* pErrCode);
 
 void PayloadEntryBody_placeholder_Initialize(PayloadEntryBody_placeholder* pVal);
 void PayloadEntryBody_Initialize(PayloadEntryBody* pVal);
 
-#define ERR_UPER_ENCODE_PAYLOADENTRYBODY		937  /**/
-#define ERR_UPER_ENCODE_PAYLOADENTRYBODY_PLACEHOLDER		932  /**/
+#define ERR_UPER_ENCODE_PAYLOADENTRYBODY		927  /**/
+#define ERR_UPER_ENCODE_PAYLOADENTRYBODY_PLACEHOLDER		922  /**/
 #define PayloadEntryBody_REQUIRED_BYTES_FOR_ENCODING       0
 #define PayloadEntryBody_REQUIRED_BITS_FOR_ENCODING        0
 
 flag PayloadEntryBody_Encode(const PayloadEntryBody* pVal, BitStream* pBitStrm, int* pErrCode, flag bCheckConstraints);
 
-#define ERR_UPER_DECODE_PAYLOADENTRYBODY		938  /**/
-#define ERR_UPER_DECODE_PAYLOADENTRYBODY_PLACEHOLDER		933  /**/
+#define ERR_UPER_DECODE_PAYLOADENTRYBODY		928  /**/
+#define ERR_UPER_DECODE_PAYLOADENTRYBODY_PLACEHOLDER		923  /**/
 flag PayloadEntryBody_Decode(PayloadEntryBody* pVal, BitStream* pBitStrm, int* pErrCode);
 /*-- CdhPayloadTelemetry --------------------------------------------*/
 typedef struct {
@@ -1094,30 +1067,29 @@ typedef struct {
 
 } CdhPayloadTelemetry;
 
-#define ERR_CDHPAYLOADTELEMETRY		966  /**/
-#define ERR_CDHPAYLOADTELEMETRY_TIMESTAMP_2		946  /**/
-#define ERR_CDHPAYLOADTELEMETRY_SOURCEID_2		956  /**/
-#define ERR_CDHPAYLOADTELEMETRY_DATA		961  /**/
+#define ERR_CDHPAYLOADTELEMETRY		956  /**/
+#define ERR_CDHPAYLOADTELEMETRY_TIMESTAMP_2		936  /**/
+#define ERR_CDHPAYLOADTELEMETRY_SOURCEID_2		946  /**/
+#define ERR_CDHPAYLOADTELEMETRY_DATA		951  /**/
 flag CdhPayloadTelemetry_IsConstraintValid(const CdhPayloadTelemetry* pVal, int* pErrCode);
 
 void CdhPayloadTelemetry_Initialize(CdhPayloadTelemetry* pVal);
 
-#define ERR_UPER_ENCODE_CDHPAYLOADTELEMETRY		967  /**/
-#define ERR_UPER_ENCODE_CDHPAYLOADTELEMETRY_TIMESTAMP_2		947  /**/
-#define ERR_UPER_ENCODE_CDHPAYLOADTELEMETRY_SOURCEID_2		957  /**/
-#define ERR_UPER_ENCODE_CDHPAYLOADTELEMETRY_DATA		962  /**/
+#define ERR_UPER_ENCODE_CDHPAYLOADTELEMETRY		957  /**/
+#define ERR_UPER_ENCODE_CDHPAYLOADTELEMETRY_TIMESTAMP_2		937  /**/
+#define ERR_UPER_ENCODE_CDHPAYLOADTELEMETRY_SOURCEID_2		947  /**/
+#define ERR_UPER_ENCODE_CDHPAYLOADTELEMETRY_DATA		952  /**/
 #define CdhPayloadTelemetry_REQUIRED_BYTES_FOR_ENCODING       5
 #define CdhPayloadTelemetry_REQUIRED_BITS_FOR_ENCODING        36
 
 flag CdhPayloadTelemetry_Encode(const CdhPayloadTelemetry* pVal, BitStream* pBitStrm, int* pErrCode, flag bCheckConstraints);
 
-#define ERR_UPER_DECODE_CDHPAYLOADTELEMETRY		968  /**/
-#define ERR_UPER_DECODE_CDHPAYLOADTELEMETRY_TIMESTAMP_2		948  /**/
-#define ERR_UPER_DECODE_CDHPAYLOADTELEMETRY_SOURCEID_2		958  /**/
-#define ERR_UPER_DECODE_CDHPAYLOADTELEMETRY_DATA		963  /**/
+#define ERR_UPER_DECODE_CDHPAYLOADTELEMETRY		958  /**/
+#define ERR_UPER_DECODE_CDHPAYLOADTELEMETRY_TIMESTAMP_2		938  /**/
+#define ERR_UPER_DECODE_CDHPAYLOADTELEMETRY_SOURCEID_2		948  /**/
+#define ERR_UPER_DECODE_CDHPAYLOADTELEMETRY_DATA		953  /**/
 flag CdhPayloadTelemetry_Decode(CdhPayloadTelemetry* pVal, BitStream* pBitStrm, int* pErrCode);
 
-extern const asn1SccSint lfpIdCOMMSDummyRequest;
 extern const asn1SccSint lfpIdCdhCommandRequest;
 extern const asn1SccSint lfpIdCdhCommandResponse;
 extern const asn1SccSint lfpIdFileChunkRequest;

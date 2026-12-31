@@ -169,7 +169,6 @@ struct Impl {
     void onAsn1Error(int code, const asn1_lfp_decode_data_t *data);
     void decode(asn1_lfp_decode_data_t *data);
 
-    uint32_t encodeDummy(uint8_t *buf, uint32_t len, uint32_t placeholder);
     uint32_t encodeBmsPowerStatus(uint8_t *buf, uint32_t len,
                                   const PicoBmsPowerStatus &status);
     uint32_t encodeBmsTemperature(uint8_t *buf, uint32_t len,
@@ -780,17 +779,6 @@ void Impl::decode(asn1_lfp_decode_data_t *data)
 /* Encoding                                                                  */
 /* ------------------------------------------------------------------------- */
 
-uint32_t Impl::encodeDummy(uint8_t *buf, uint32_t len, uint32_t placeholder)
-{
-    COMMSDummyRequest msg;
-    memset(&msg, 0, sizeof(msg));
-    msg.placeholder = placeholder;
-
-    /* Same direction as CDH_Rx/src/main.c: COMMS -> CDH request. */
-    return ASN1_LFP_SERIALIZE((uint8_t)commsSystemId, (uint8_t)cdhSystemId,
-                              COMMSDummyRequest, buf, len, msg);
-}
-
 uint32_t Impl::encodeBmsPowerStatus(uint8_t *buf, uint32_t len,
                                     const PicoBmsPowerStatus &status)
 {
@@ -1045,17 +1033,6 @@ void PicoCDHRx::feedByte(uint8_t byte)
 
     self->rxBytes++;
     lfp_stream_update(&self->stream, byte);
-}
-
-bool PicoCDHRx::sendDummyRequest(uint32_t placeholder)
-{
-    Impl *self = static_cast<Impl *>(impl_);
-    if (!self) {
-        return false;
-    }
-    uint8_t buf[ASN1_LFP_SEND_BUF_SIZE(COMMSDummyRequest)];
-    const uint32_t len = self->encodeDummy(buf, sizeof(buf), placeholder);
-    return self->writeFrame(buf, len, "COMMS dummy request");
 }
 
 bool PicoCDHRx::sendBmsPowerStatus(const PicoBmsPowerStatus &status)
@@ -1365,10 +1342,6 @@ bool PicoCDHRx::selfTest(Print &out)
 
     len = self->encodeCdhLogPdsSystemStatus(buf, sizeof(buf), 1, 0x1234, 1700000000);
     runFrame("CDH log telemetry (pdsSystem)", len);
-
-    /* COMMS dummy requests have no ASN.1 decoder here; this proves framing only. */
-    len = self->encodeDummy(buf, sizeof(buf), 0xDEADBEEF);
-    runFrame("COMMS dummy request (framing)", len);
 
     /* Corrupt the final CRC byte and make sure the parser rejects the frame. */
     len = self->encodePdsSystemStatus(buf, sizeof(buf), 1, 1);
