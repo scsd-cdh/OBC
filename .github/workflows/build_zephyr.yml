@@ -16,7 +16,13 @@ jobs:
       fail-fast: true
 
       matrix:
-        app: [COMMS, CDH]
+        include:
+          - app: COMMS
+            app-path: COMMS_App
+          - app: CDH
+            app-path: CDH_App
+          - app: ADCS
+            app-path: ADCS
     steps:
       - uses: actions/checkout@v4
         with:
@@ -49,7 +55,7 @@ jobs:
         uses: ammaraskar/gcc-problem-matcher@0f9c86f9e693db67dacf53986e1674de5f2e5f28
 
       - name: Build
-        working-directory: application/APP/${{ matrix.app }}_App
+        working-directory: application/APP/${{ matrix.app-path }}
         run: |
           west zephyr-export 
           west build -d ${{ steps.strings.outputs.build-output-dir }}
