@@ -15,10 +15,3 @@ target_sources(app
         src/sun_sensor.c
 )
 
-include("../../MIDDLEWARE/ASN1SCC/asn1scc.cmake")
-
-asn1scc_generate_c(app
-        ../_asn1/_systems.asn1
-        ../_asn1/adcs.asn1
-        EXTRA_OPTS --slim -sm
-)
