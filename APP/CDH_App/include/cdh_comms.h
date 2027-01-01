@@ -1,7 +1,6 @@
 #pragma once
 
-#pragma once
-
+#include <asn1/comms.h>
 #include <asn1_lfp.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -19,3 +18,11 @@ int cdh_comms_fwd_lfp_msg(
     uint8_t *send_buf,
     size_t send_buf_size
 );
+
+int cdh_comms_enqueue_log_telemetry(SystemId source_id, const CdhLogBody *body);
+
+#define CDH_COMMS_ENQUEUE_LOG(source_id, field, value)             \
+    cdh_comms_enqueue_log_telemetry((source_id), &(const CdhLogBody){ \
+        .kind = field##_PRESENT,                                   \
+        .u.field = (value),                                        \
+    })

@@ -30,6 +30,12 @@ static void handle_connection(csp_conn_t *conn) {
             case MY_SERVER_PORT:
                 LOG_INF("%.*s", packet->length, (char *)packet->data);
                 LOG_HEXDUMP_INF(packet->data, packet->length, "Payload bytes:");
+                /* TODO: Wire CSP payload handling into comms_control_handle_payload()
+                 * (see send_mock_cmd() in server_mock.c for an end-to-end example):
+                 *   1. Allocate a response csp_packet_t (CommsResponse_REQUIRED_BYTES_FOR_ENCODING <= CSP_BUFFER_SIZE).
+                 *   2. Call comms_control_handle_payload(packet->data, packet->length, resp->data, CSP_BUFFER_SIZE, &tx_len).
+                 *   3. Set resp->length = tx_len and csp_send(conn, resp).
+                 */
                 csp_buffer_free(packet);
                 break;
             default:
@@ -50,6 +56,8 @@ void server_task(void * p1, void * p2, void * p3) {
     LOG_INF("Server task started");
 
     // Add interface
+    // TODO: Switch to DT_ALIAS(transmitter) (uart4) so this does not collide with
+    // comms_sink on DT_ALIAS(cdh_link) (uart2).
     const char * kiss_device = DEVICE_DT_NAME(DT_ALIAS(uart2));
 
     csp_iface_t * server_iface = NULL;

@@ -89,6 +89,13 @@ typedef int16_t lfp_code_t;
 
 
 /**
+ * Convert an LFP status/error code to a string
+ * @param code LFP code to convert
+ * @return Null-terminated string representation of the code
+ */
+const char *lfp_code_to_string(lfp_code_t code);
+
+/**
  * Encode an LFP message
  * @param initiator ID of the system who initiated the request
  * @param target ID of the system the request was/is intended for. Sends the response
