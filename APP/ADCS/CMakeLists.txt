@@ -10,8 +10,9 @@ target_sources(app
         include/adcs.h
 
         PRIVATE
-        src/adcs.c
         src/main.c
+        src/reaction_wheel.c
+        src/sun_sensor.c
 )
 
 include("../../MIDDLEWARE/ASN1SCC/asn1scc.cmake")

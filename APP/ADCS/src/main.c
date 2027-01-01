@@ -2,6 +2,5 @@
 
 int main(void)
 {
-    adcs_init();
-    return 0;
+    return adcs_sun_sensor_init();
 }

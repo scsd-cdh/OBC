@@ -1,89 +1,45 @@
-&twi0 {
+&uart0 {
     status = "okay";
-    clock-frequency = <100000>;
-    pinctrl-0 = <&adcs_twi0_default>;
-    pinctrl-names = "default";
-};
-
-&twi2 {
-    status = "okay";
-    clock-frequency = <100000>;
-    pinctrl-0 = <&adcs_twi2_default>;
-    pinctrl-names = "default";
-};
-
-&uarj0 {
-    status = "okay";
+    current-speed = <115200>;
     pinctrl-0 = <&adcs_uart0_default>;
-    pinctrl-names = "default";
-};
-
-&usart0 {
-    status = "okay";
-    pinctrl-0 = <&adcs_usart0_default>;
     pinctrl-names = "default";
 };
 
 &uart1 {
     status = "okay";
+    current-speed = <115200>;
     pinctrl-0 = <&adcs_uart1_default>;
     pinctrl-names = "default";
 };
 
 &uart2 {
     status = "okay";
+    current-speed = <115200>;
     pinctrl-0 = <&adcs_uart2_default>;
     pinctrl-names = "default";
 };
 
 &uart4 {
     status = "okay";
+    current-speed = <115200>;
     pinctrl-0 = <&adcs_uart4_default>;
     pinctrl-names = "default";
 };
 
-&spi0 {
-    status = "okay";
-    pinctrl-0 = <&adcs_spi0_default>;
-    pinctrl-names = "default";
-};
-
 &pinctrl {
-    adcs_twi0_default: adcs_twi0_default {
-        group1 {
-            pinmux = <PA3A_TWIHS0_TWD0>, /* TWIHS0 data */
-                 <PA4A_TWIHS0_TWCK0>; /* TWIHS0 clock */
-        };
-    };
-
-    adcs_twi2_default: adcs_twi2_default {
-        group1 {
-            pinmux = <PD27C_TWIHS2_TWD2>, /* TWIHS2 data */
-                 <PD28C_TWIHS2_TWCK2>; /* TWIHS2 clock */
-        };
-    };
-
     /* Sun Sensors (DSS) */
     adcs_uart0_default: adcs_uart0_default {
         group1 {
-            pinmux = <PA9A_UART0_RXD>,
-                 <PA10A_UART0_TXD>;
-        };
-    };
-
-    /* Needed? */
-    adcs_usart0_default: adcs_usart0_default {
-        group1 {
-            pinmux = <PB0C_USART0_RXD>,
-                 <PB1C_USART0_TXD>;
+            pinmux = <PA9A_UART0_RXD>, /* DSS TX -> MCU RX */
+                 <PA10A_UART0_TXD>; /* MCU TX -> DSS RX */
         };
     };
 
     /* Reaction Wheels (X) */
     adcs_uart1_default: adcs_uart1_default {
         group1 {
-            pinmux = <PA5A_UART1_RXD>, /* MCU RX <- RW_X_UART_TX */
-                 <PA6A_UART1_TXD>; /* MCU TX -> RW_X_UART_RX */
+            pinmux = <PA5C_UART1_RXD>, /* MCU RX <- RW_X_UART_TX */
+                 <PA6C_UART1_TXD>; /* MCU TX -> RW_X_UART_RX */
         };
     };
 
@@ -100,14 +56,6 @@
         group1 {
             pinmux = <PD18C_UART4_RXD>, /* MCU RX <- RW_Z_UART_TX */
                  <PD19C_UART4_TXD>; /* MCU TX -> RW_Z_UART_RX */
-        };
-    };
-
-    adcs_spi0_default: adcs_spi0_default {
-        group1 {
-            pinmux = <PD20B_SPI0_MISO>, /* SPI0 data to MCU */
-                 <PD21B_SPI0_MOSI>, /* SPI0 data from MCU */
-                 <PD22B_SPI0_SPCK>; /* SPI0 clock */
         };
     };
 };
