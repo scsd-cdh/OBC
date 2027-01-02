@@ -10,6 +10,7 @@ list(APPEND DTS_ROOT "${CMAKE_CURRENT_LIST_DIR}")
 target_sources(app
         PRIVATE FILE_SET HEADERS BASE_DIRS include FILES
         include/cdh_comms.h
+        include/cdh_adcs.h
         include/cdh_bms.h
         include/cdh_pds.h
         include/lfp_i2c_single.h
@@ -21,6 +22,7 @@ target_sources(app
         src/cdh_comms.c
         src/cdh_bms.c
         src/cdh_pds.c
+        src/cdh_adcs.c
         src/lfp_i2c_single.c
         src/main.c
         src/pins.c
@@ -36,6 +38,7 @@ asn1scc_generate_c(app
         ../_asn1/bms.asn1
         ../_asn1/pds.asn1
         ../_asn1/comms.asn1
+        ../_asn1/adcs.asn1
         EXTRA_OPTS --slim -sm
 )
 
